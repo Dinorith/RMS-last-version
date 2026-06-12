@@ -109,6 +109,7 @@ Route::middleware(['auth:sanctum', 'throttle:authenticated', 'ensure-active'])->
     Route::get('/payments/schedule/{month}', [PaymentController::class, 'schedule']);
     Route::get('/payments/{id}/receipt', [PaymentController::class, 'receipt']);
     Route::post('/payments/generate-invoices', [PaymentController::class, 'generateInvoices']);
+    Route::post('/payments/{id}/refund', [PaymentController::class, 'refund']);
     Route::apiResource('payments', PaymentController::class)->except(['show']);
 
     // Maintenance
@@ -133,6 +134,7 @@ Route::middleware(['auth:sanctum', 'throttle:authenticated', 'ensure-active'])->
     Route::apiResource('contracts', ContractController::class);
 
     // Settings
+    Route::get('/settings/exchange-rate-history', [SettingController::class, 'exchangeRateHistory']);
     Route::get('/settings', [SettingController::class, 'index']);
     Route::put('/settings', [SettingController::class, 'update']);
     Route::get('/settings/profile', [SettingController::class, 'profile']);

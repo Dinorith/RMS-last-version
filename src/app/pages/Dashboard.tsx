@@ -5,8 +5,10 @@ import { Badge } from "../components/Badge";
 import { Button } from "../components/Button";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { api } from "../lib/api";
+import { useCurrency } from "../contexts/CurrencyContext";
 
 export function Dashboard() {
+  const { format, enableMultiCurrency, displayCurrency, exchangeRate } = useCurrency();
   const [overview, setOverview] = useState<any>(null);
   const [alerts, setAlerts] = useState<any[]>([]);
   const [pendingPayments, setPendingPayments] = useState<any[]>([]);
@@ -148,7 +150,7 @@ export function Dashboard() {
         />
         <StatCard
           title="Monthly Revenue"
-          value={`$${(overview?.totalRevenue || 0).toLocaleString()}`}
+          value={format(overview?.totalRevenue || 0)}
           icon={DollarSign}
           trend={`${revTrend >= 0 ? '↑' : '↓'} ${Math.abs(revTrend)}% vs last month`}
           trendUp={revTrend >= 0}
@@ -158,7 +160,7 @@ export function Dashboard() {
           title="Collection Rate"
           value={`${overview?.collectionRate || 0}%`}
           icon={Percent}
-          trend={`Net profit: $${(overview?.netProfit || 0).toLocaleString()}`}
+          trend={`Net profit: ${format(overview?.netProfit || 0)}`}
           trendUp={(overview?.netProfit || 0) >= 0}
           color="green"
         />
@@ -267,10 +269,14 @@ export function Dashboard() {
           </div>
         </div>
         <ResponsiveContainer width="100%" height={300}>
-          <BarChart data={monthlyData}>
+          <BarChart data={monthlyData.map(d => ({
+            ...d,
+            paid: displayCurrency === "KHR" ? Math.round(d.paid * exchangeRate) : d.paid,
+            unpaid: displayCurrency === "KHR" ? Math.round(d.unpaid * exchangeRate) : d.unpaid,
+          }))}>
             <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.18 0.01 270 / 10%)" />
             <XAxis dataKey="month" stroke="oklch(0.45 0.01 270)" fontSize={12} />
-            <YAxis stroke="oklch(0.45 0.01 270)" fontSize={12} />
+            <YAxis stroke="oklch(0.45 0.01 270)" fontSize={12} tickFormatter={(val) => displayCurrency === "KHR" ? `៛${val.toLocaleString()}` : `$${val.toLocaleString()}`} />
             <Tooltip 
               contentStyle={{ 
                 backgroundColor: 'oklch(1 0 0)', 
@@ -279,6 +285,7 @@ export function Dashboard() {
                 boxShadow: '0 3px 0 0 oklch(0.18 0.01 270)',
                 fontFamily: 'Space Grotesk, system-ui'
               }}
+              formatter={(val: any) => [displayCurrency === "KHR" ? `៛${Math.round(val).toLocaleString()}` : `$${parseFloat(val).toFixed(2)}`]}
             />
             <Bar dataKey="paid" stackId="a" fill="oklch(0.18 0.01 270)" radius={[0, 0, 0, 0]} name="Paid" />
             <Bar dataKey="unpaid" stackId="a" fill="oklch(0.577 0.245 27.325)" radius={[8, 8, 0, 0]} name="Unpaid" />
@@ -318,14 +325,54 @@ export function Dashboard() {
                   <tr key={payment.id} className="hover:bg-muted/30 transition-colors">
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-foreground">{payment.tenant}</td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-muted-foreground">Room {payment.room}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground">${payment.amount}</td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground">
-                      {payment.utilityAmount > 0 ? `$${payment.utilityAmount}` : '—'}
+                      <div>{format(payment.amount)}</div>
+                      {enableMultiCurrency && (
+                        <div className="text-[10px] text-muted-foreground mt-0.5">
+                          {displayCurrency === "USD" 
+                            ? `៛${Math.round(payment.amount * exchangeRate).toLocaleString()}`
+                            : `$${payment.amount.toFixed(2)}`}
+                        </div>
+                      )}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground">
-                      {payment.lateFee > 0 ? <span className="text-destructive font-medium">${payment.lateFee}</span> : '—'}
+                      {payment.utilityAmount > 0 ? (
+                        <>
+                          <div>{format(payment.utilityAmount)}</div>
+                          {enableMultiCurrency && (
+                            <div className="text-[10px] text-muted-foreground mt-0.5">
+                              {displayCurrency === "USD" 
+                                ? `៛${Math.round(payment.utilityAmount * exchangeRate).toLocaleString()}`
+                                : `$${payment.utilityAmount.toFixed(2)}`}
+                            </div>
+                          )}
+                        </>
+                      ) : '—'}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-foreground">${payment.total}</td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground">
+                      {payment.lateFee > 0 ? (
+                        <>
+                          <div className="text-destructive font-medium">{format(payment.lateFee)}</div>
+                          {enableMultiCurrency && (
+                            <div className="text-[10px] text-destructive/80 mt-0.5">
+                              {displayCurrency === "USD" 
+                                ? `៛${Math.round(payment.lateFee * exchangeRate).toLocaleString()}`
+                                : `$${payment.lateFee.toFixed(2)}`}
+                            </div>
+                          )}
+                        </>
+                      ) : '—'}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-foreground">
+                      <div>{format(payment.total)}</div>
+                      {enableMultiCurrency && (
+                        <div className="text-[10px] font-normal text-muted-foreground mt-0.5">
+                          {displayCurrency === "USD" 
+                            ? `៛${Math.round(payment.total * exchangeRate).toLocaleString()}`
+                            : `$${payment.total.toFixed(2)}`}
+                        </div>
+                      )}
+                    </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-muted-foreground">{(payment.dueDate || "").substring(0, 10)}</td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <Badge variant={payment.status === 'overdue' ? 'danger' : 'warning'}>
@@ -353,7 +400,20 @@ export function Dashboard() {
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div>
                   <span className="text-muted-foreground">Current Rent</span>
-                  <p className="font-semibold text-foreground">${renewingContract.rentAmount}/mo</p>
+                  <p className="font-semibold text-foreground">
+                    {renewingContract.selectedCurrency === "KHR"
+                      ? `៛${Math.round(parseFloat(renewingContract.rentAmount) * parseFloat(renewingContract.exchangeRateUsed || 4100)).toLocaleString()}`
+                      : `$${parseFloat(renewingContract.rentAmount).toFixed(2)}`}
+                    /mo
+                  </p>
+                  {enableMultiCurrency && (
+                    <span className="text-[10px] text-muted-foreground block font-medium">
+                      {renewingContract.selectedCurrency === "KHR"
+                        ? `$${parseFloat(renewingContract.rentAmount).toFixed(2)}`
+                        : `៛${Math.round(parseFloat(renewingContract.rentAmount) * exchangeRate).toLocaleString()}`}
+                      /mo
+                    </span>
+                  )}
                 </div>
                 <div>
                   <span className="text-muted-foreground">Expires</span>
@@ -361,7 +421,20 @@ export function Dashboard() {
                 </div>
                 <div className="col-span-2 pt-2 border-t border-foreground/10">
                   <span className="text-muted-foreground">New Rent (preview)</span>
-                  <p className="font-semibold text-primary text-lg">${newRentPreview}/mo</p>
+                  <p className="font-semibold text-primary text-lg">
+                    {renewingContract.selectedCurrency === "KHR"
+                      ? `៛${Math.round(parseFloat(newRentPreview) * parseFloat(renewingContract.exchangeRateUsed || 4100)).toLocaleString()}`
+                      : `$${parseFloat(newRentPreview).toFixed(2)}`}
+                    /mo
+                  </p>
+                  {enableMultiCurrency && (
+                    <span className="text-[10px] text-muted-foreground block font-medium">
+                      {renewingContract.selectedCurrency === "KHR"
+                        ? `$${parseFloat(newRentPreview).toFixed(2)}`
+                        : `៛${Math.round(parseFloat(newRentPreview) * exchangeRate).toLocaleString()}`}
+                      /mo
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

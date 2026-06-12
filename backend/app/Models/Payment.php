@@ -15,6 +15,8 @@ class Payment extends Model
         'due_date', 'paid_date', 'status', 'payment_method',
         'month', 'invoice_type', 'billing_period_start', 'billing_period_end',
         'notes', 'receipt_number', 'invoice_number', 'auto_generated', 'user_id',
+        'original_amount', 'currency_code', 'exchange_rate_used', 'amount_in_usd',
+        'paid_amount', 'currency', 'usd_equivalent',
     ];
 
     public function owner()
@@ -31,6 +33,11 @@ class Payment extends Model
         'billing_period_start' => 'date',
         'billing_period_end'   => 'date',
         'auto_generated'       => 'boolean',
+        'original_amount'      => 'decimal:2',
+        'exchange_rate_used'   => 'decimal:2',
+        'amount_in_usd'        => 'decimal:2',
+        'paid_amount'          => 'decimal:2',
+        'usd_equivalent'       => 'decimal:2',
     ];
 
     public function tenant()
@@ -51,14 +58,24 @@ class Payment extends Model
     /**
      * Generate clean, professional sequential invoice numbers
      * Format: INV-YYYY-000001
+     * Uses MAX to avoid duplicates from soft-deleted records or race conditions
      */
     public static function generateInvoiceNumber(): string
     {
         $year = now()->format('Y');
-        $count = self::whereNotNull('invoice_number')
-            ->where('invoice_number', 'like', "INV-{$year}-%")
-            ->count();
-        return sprintf('INV-%s-%06d', $year, $count + 1);
+        $prefix = "INV-{$year}-";
+        $prefixLen = strlen($prefix);
+
+        // Include soft-deleted records to avoid reusing numbers
+        $maxNumber = self::withTrashed()
+            ->whereNotNull('invoice_number')
+            ->where('invoice_number', 'like', "{$prefix}%")
+            ->selectRaw("MAX(CAST(SUBSTR(invoice_number, ?) AS INTEGER)) as max_seq", [$prefixLen + 1])
+            ->value('max_seq');
+
+        $next = ($maxNumber ?? 0) + 1;
+
+        return sprintf('INV-%s-%06d', $year, $next);
     }
 
     /**

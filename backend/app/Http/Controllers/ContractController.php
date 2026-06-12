@@ -31,6 +31,9 @@ class ContractController extends Controller
             'rentAmount' => $c->rent_amount, 
             'billingCycle' => $c->billing_cycle,
             'status' => $c->status,
+            'selectedCurrency' => $c->selected_currency,
+            'exchangeRateUsed' => (float)$c->exchange_rate_used,
+            'convertedUsdAmount' => (float)$c->converted_usd_amount,
         ]);
 
         return $this->paginated($contracts);
@@ -50,6 +53,9 @@ class ContractController extends Controller
             'billingCycle' => $c->billing_cycle,
             'status' => $c->status,
             'terms' => $c->terms,
+            'selectedCurrency' => $c->selected_currency,
+            'exchangeRateUsed' => (float)$c->exchange_rate_used,
+            'convertedUsdAmount' => (float)$c->converted_usd_amount,
             'created_at' => $c->created_at,
         ]);
     }
@@ -65,16 +71,41 @@ class ContractController extends Controller
             'billingCycle' => 'sometimes|in:daily,monthly',
             'terms' => 'nullable|string',
             'status' => 'sometimes|in:active,draft,expired,terminated',
+            'selectedCurrency' => 'nullable|string|max:10',
+            'exchangeRateUsed' => 'nullable|numeric|min:0',
         ]);
 
+        $settings = Setting::where('user_id', $request->user()->id)->first() ?? Setting::first();
+        
+        $selectedCurrency = $v['selectedCurrency'] ?? 'USD';
+        $exchangeRateUsed = $v['exchangeRateUsed'] ?? ($settings->exchange_rate ?? 4100.00);
+        if ($selectedCurrency === 'USD') {
+            $exchangeRateUsed = 1.00;
+        }
+
+        $inputAmount = floatval($v['rentAmount']);
+        if ($selectedCurrency === 'USD') {
+            $rentAmountInUsd = $inputAmount;
+            $convertedUsdAmount = $inputAmount;
+        } else {
+            // Amount passed is in secondary currency (e.g. KHR), convert to USD for base rent
+            $rentAmountInUsd = $exchangeRateUsed > 0 ? round($inputAmount / $exchangeRateUsed, 2) : $inputAmount;
+            $convertedUsdAmount = $rentAmountInUsd;
+        }
+
         $contract = Contract::create([
-            'tenant_id' => $v['tenantId'], 'room_id' => $v['roomId'],
-            'start_date' => $v['startDate'], 'end_date' => $v['endDate'],
-            'rent_amount' => $v['rentAmount'], 
+            'tenant_id' => $v['tenantId'], 
+            'room_id' => $v['roomId'],
+            'start_date' => $v['startDate'], 
+            'end_date' => $v['endDate'],
+            'rent_amount' => $rentAmountInUsd, 
             'billing_cycle' => $v['billingCycle'] ?? 'monthly',
             'status' => $v['status'] ?? 'draft',
             'terms' => $v['terms'] ?? null,
             'user_id' => $request->user()->id,
+            'selected_currency' => $selectedCurrency,
+            'exchange_rate_used' => $exchangeRateUsed,
+            'converted_usd_amount' => $convertedUsdAmount,
         ]);
 
         return $this->success($contract->load(['tenant', 'room']), 'Contract created', 201);
@@ -136,6 +167,8 @@ class ContractController extends Controller
                 'daysRemaining' => (int) now()->diffInDays($c->end_date, false),
                 'rentAmount' => $c->rent_amount,
                 'status' => $c->status,
+                'selectedCurrency' => $c->selected_currency,
+                'exchangeRateUsed' => (float)$c->exchange_rate_used,
             ]);
 
         return $this->success($contracts);

@@ -15,6 +15,7 @@ import {
   LogOut
 } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
+import { useCurrency } from "../../contexts/CurrencyContext";
 
 const menuItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/" },
@@ -35,6 +36,7 @@ export function Sidebar() {
   const location = useLocation();
   const navigate = useNavigate();
   const { logout } = useAuth();
+  const { displayCurrency, setDisplayCurrency, enableMultiCurrency } = useCurrency();
 
   const handleLogout = async () => {
     await logout();
@@ -81,6 +83,35 @@ export function Sidebar() {
           })}
         </ul>
       </nav>
+
+      {/* Currency Switcher */}
+      {enableMultiCurrency && (
+        <div className="px-4 py-3 border-t border-solid border-sidebar-border space-y-1.5">
+          <p className="text-[10px] uppercase font-black text-sidebar-foreground/40 tracking-wider px-1">Display Currency</p>
+          <div className="grid grid-cols-2 gap-1 bg-sidebar-accent/30 p-1 rounded-xl border border-sidebar-border/20">
+            <button
+              onClick={() => setDisplayCurrency("USD")}
+              className={`py-1.5 text-xs font-bold rounded-lg transition-all ${
+                displayCurrency === "USD"
+                  ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm"
+                  : "text-sidebar-foreground/60 hover:text-sidebar-foreground"
+              }`}
+            >
+              USD ($)
+            </button>
+            <button
+              onClick={() => setDisplayCurrency("KHR")}
+              className={`py-1.5 text-xs font-bold rounded-lg transition-all ${
+                displayCurrency === "KHR"
+                  ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm"
+                  : "text-sidebar-foreground/60 hover:text-sidebar-foreground"
+              }`}
+            >
+              KHR (៛)
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Logout */}
       <div className="px-3 py-4 border-t border-solid border-sidebar-border">

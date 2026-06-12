@@ -51,12 +51,21 @@ class GenerateMonthlyInvoices extends Command
                 $totalRent = $contract->calculateTotalRent();
                 $totalDays = $contract->getDurationInDays();
 
+                $currencyCode = $contract->selected_currency ?? 'USD';
+                $exchangeRateUsed = $contract->exchange_rate_used ?? 1.00;
+                if ($currencyCode === 'USD') {
+                    $exchangeRateUsed = 1.00;
+                }
+
+                $amountInUsd = $totalRent;
+                $originalAmount = $currencyCode === 'USD' ? $amountInUsd : round($amountInUsd * $exchangeRateUsed, 2);
+
                 // Create the one-off check-in stay invoice
                 Payment::create([
                     'tenant_id'            => $contract->tenant_id,
                     'room_id'              => $contract->room_id,
                     'contract_id'          => $contract->id,
-                    'amount'               => $totalRent,
+                    'amount'               => $amountInUsd,
                     'utility_amount'       => 0, // Utilities calculated separately
                     'late_fee'             => 0,
                     'due_date'             => $contract->start_date->format('Y-m-d'), // Due on check-in
@@ -70,6 +79,10 @@ class GenerateMonthlyInvoices extends Command
                     'auto_generated'       => true,
                     'notes'                => "Consolidated daily short-stay invoice ({$totalDays} days)",
                     'user_id'              => $contract->user_id,
+                    'original_amount'      => $originalAmount,
+                    'currency_code'        => $currencyCode,
+                    'exchange_rate_used'   => $exchangeRateUsed,
+                    'amount_in_usd'        => $amountInUsd,
                 ]);
 
                 $created++;
@@ -119,11 +132,20 @@ class GenerateMonthlyInvoices extends Command
 
                 $dueDate = $billingPeriodEnd;
 
+                $currencyCode = $contract->selected_currency ?? 'USD';
+                $exchangeRateUsed = $contract->exchange_rate_used ?? 1.00;
+                if ($currencyCode === 'USD') {
+                    $exchangeRateUsed = 1.00;
+                }
+
+                $rentInUsd = $contract->rent_amount;
+                $originalAmount = $currencyCode === 'USD' ? $rentInUsd : round($rentInUsd * $exchangeRateUsed, 2);
+
                 Payment::create([
                     'tenant_id'            => $contract->tenant_id,
                     'room_id'              => $contract->room_id,
                     'contract_id'          => $contract->id,
-                    'amount'               => $contract->rent_amount, // 1 month rate only
+                    'amount'               => $rentInUsd, // 1 month rate only
                     'utility_amount'       => $utilityAmount,
                     'late_fee'             => 0,
                     'due_date'             => $dueDate,
@@ -137,6 +159,10 @@ class GenerateMonthlyInvoices extends Command
                     'auto_generated'       => true,
                     'notes'                => 'Auto-generated recurring monthly rent invoice',
                     'user_id'              => $contract->user_id,
+                    'original_amount'      => $originalAmount,
+                    'currency_code'        => $currencyCode,
+                    'exchange_rate_used'   => $exchangeRateUsed,
+                    'amount_in_usd'        => $rentInUsd,
                 ]);
 
                 $created++;

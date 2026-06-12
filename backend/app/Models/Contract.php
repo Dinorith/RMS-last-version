@@ -12,6 +12,7 @@ class Contract extends Model
     protected $fillable = [
         'tenant_id', 'room_id', 'start_date', 'end_date', 
         'rent_amount', 'billing_cycle', 'status', 'terms', 'user_id',
+        'selected_currency', 'exchange_rate_used', 'converted_usd_amount',
     ];
 
     public function owner()
@@ -23,6 +24,8 @@ class Contract extends Model
         'start_date' => 'date',
         'end_date' => 'date',
         'rent_amount' => 'decimal:2',
+        'exchange_rate_used' => 'decimal:2',
+        'converted_usd_amount' => 'decimal:2',
     ];
 
     public function tenant()

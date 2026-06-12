@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router";
 import { 
   ArrowLeft, Check, Clock, AlertTriangle, Building2, Copy, Receipt, Zap, Shield, 
-  CheckCircle2, Download, Printer, CheckCircle, Eye, Droplet
+  CheckCircle2, Download, Printer, CheckCircle, Eye, Droplet, DollarSign
 } from "lucide-react";
 import { api } from "../lib/api";
 
@@ -35,6 +35,16 @@ export function PublicPaymentPage() {
   const [isSettling, setIsSettling] = useState(false);
   const [copiedRef, setCopiedRef] = useState(false);
   const [activeTab, setActiveTab] = useState<string>("instant");
+  const [chosenCurrency, setChosenCurrency] = useState<"USD" | "KHR">("USD");
+
+  useEffect(() => {
+    if (payment && payment.enableMultiCurrency && payment.paymentOptions) {
+      const selectedOpt = payment.paymentOptions.find((o: any) => o.id === activeTab);
+      if (selectedOpt && (selectedOpt.currency === "USD" || selectedOpt.currency === "KHR")) {
+        setChosenCurrency(selectedOpt.currency);
+      }
+    }
+  }, [activeTab, payment]);
 
   useEffect(() => {
     let active = true;
@@ -47,6 +57,11 @@ export function PublicPaymentPage() {
         if (!active) return;
 
         setPayment(res.data);
+        if (res.data?.currencyCode === "KHR") {
+          setChosenCurrency("KHR");
+        } else {
+          setChosenCurrency("USD");
+        }
         if (res.data?.paymentOptions && res.data.paymentOptions.length > 0) {
           setActiveTab(res.data.paymentOptions[0].id);
         }
@@ -108,10 +123,22 @@ export function PublicPaymentPage() {
   const handleSettlePayment = async () => {
     try {
       setIsSettling(true);
-      const res = await api.post(`/tenant-portal/payments/${paymentId}/pay`, { paymentMethod: "qr_code" });
+      const isKhr = chosenCurrency === "KHR";
+      const payRate = payment.exchangeRate || 4100;
+      const paidAmount = isKhr ? Math.round(payment.total * payRate) : payment.total;
+      
+      const res = await api.post(`/tenant-portal/payments/${paymentId}/pay`, { 
+        paymentMethod: "qr_code",
+        currency: chosenCurrency,
+        exchangeRateUsed: isKhr ? payRate : 1.00,
+        paidAmount: paidAmount
+      });
       setPayment((prev: any) => ({ 
         ...prev, 
         status: "paid", 
+        currency: chosenCurrency,
+        exchangeRateUsed: isKhr ? payRate : 1.00,
+        paidAmount: paidAmount,
         paidDate: res.data?.paid_date || res.data?.paidDate || new Date().toISOString().split('T')[0] 
       }));
       setCheckoutCompleted(true);
@@ -125,11 +152,23 @@ export function PublicPaymentPage() {
   const handleSettlePaymentWithMethod = async (method: string) => {
     try {
       setIsSettling(true);
-      const res = await api.post(`/tenant-portal/payments/${paymentId}/pay`, { paymentMethod: method });
+      const isKhr = chosenCurrency === "KHR";
+      const payRate = payment.exchangeRate || 4100;
+      const paidAmount = isKhr ? Math.round(payment.total * payRate) : payment.total;
+      
+      const res = await api.post(`/tenant-portal/payments/${paymentId}/pay`, { 
+        paymentMethod: method,
+        currency: chosenCurrency,
+        exchangeRateUsed: isKhr ? payRate : 1.00,
+        paidAmount: paidAmount
+      });
       setPayment((prev: any) => ({ 
         ...prev, 
         status: "paid", 
         paymentMethod: method,
+        currency: chosenCurrency,
+        exchangeRateUsed: isKhr ? payRate : 1.00,
+        paidAmount: paidAmount,
         paidDate: res.data?.paid_date || res.data?.paidDate || new Date().toISOString().split('T')[0] 
       }));
       setCheckoutCompleted(true);
@@ -182,6 +221,37 @@ export function PublicPaymentPage() {
   const waterUsage = Math.round((utilityAmount * 0.3) / 0.50);
   const refCode = `RF-${payment.roomNumber}-${payment.month.substring(0,3).toUpperCase()}-${Math.round(payment.total)}`;
 
+  // Multi-Currency Helper details
+  const getPaidDetails = () => {
+    if (!payment) return { symbol: "$", total: 0, isKhr: false, rate: 4100 };
+    
+    // Check if paid already
+    if (payment.status === "paid" || checkoutCompleted) {
+      const isKhr = payment.currency === "KHR";
+      const rate = payment.exchangeRateUsed || payment.exchangeRate || 4100;
+      const total = isKhr ? (payment.paidAmount || (payment.total * rate)) : (payment.total);
+      return { 
+        symbol: isKhr ? "៛" : "$", 
+        total, 
+        isKhr, 
+        rate 
+      };
+    }
+    
+    // Unpaid checkout state
+    const isKhr = chosenCurrency === "KHR";
+    const rate = payment.exchangeRate || 4100;
+    const total = isKhr ? (payment.total * rate) : payment.total;
+    return {
+      symbol: isKhr ? "៛" : "$",
+      total,
+      isKhr,
+      rate
+    };
+  };
+
+  const paidDetails = getPaidDetails();
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex items-center justify-center py-6 px-4 sm:px-6 lg:px-8 relative overflow-x-hidden">
       {/* Background soft color spots */}
@@ -224,6 +294,8 @@ export function PublicPaymentPage() {
                   <p className="text-xs text-slate-500 mt-0.5">Invoice Ref: <span className="font-mono font-bold text-slate-700">{payment.invoiceNumber || `INV-${payment.id.substring(0, 8).toUpperCase()}`}</span></p>
                 </div>
 
+                {/* Currency Toggle Selector - HIDDEN */}
+
                 {/* Summary Card */}
                 <div className="rounded-3xl bg-white border border-slate-200/80 p-5 space-y-4 shadow-sm">
                   <div className="flex justify-between items-start gap-4">
@@ -264,7 +336,7 @@ export function PublicPaymentPage() {
                               </span>
                             </div>
                           </div>
-                          <span className="font-black text-slate-900">${payment.amount.toFixed(2)}</span>
+                          <span className="font-black text-slate-900">${payment.amount.toFixed(2)} / ៛{Math.round(parseFloat(payment.amount) * (payment.exchangeRate || 4100)).toLocaleString()}</span>
                         </div>
                       );
                     })()}
@@ -282,7 +354,7 @@ export function PublicPaymentPage() {
                               <span className="text-[10px] text-slate-400 block truncate">{elecUsage} kWh @ $0.20/kWh</span>
                             </div>
                           </div>
-                          <span className="font-black text-slate-900 shrink-0">${(elecUsage * 0.20).toFixed(2)}</span>
+                          <span className="font-black text-slate-900 shrink-0">${(elecUsage * 0.20).toFixed(2)} / ៛{Math.round((elecUsage * 0.20) * (payment.exchangeRate || 4100)).toLocaleString()}</span>
                         </div>
 
                         {/* Water Row */}
@@ -296,7 +368,7 @@ export function PublicPaymentPage() {
                               <span className="text-[10px] text-slate-400 block truncate">{waterUsage} m³ @ $0.50/m³</span>
                             </div>
                           </div>
-                          <span className="font-black text-slate-900 shrink-0">${(waterUsage * 0.50).toFixed(2)}</span>
+                          <span className="font-black text-slate-900 shrink-0">${(waterUsage * 0.50).toFixed(2)} / ៛{Math.round((waterUsage * 0.50) * (payment.exchangeRate || 4100)).toLocaleString()}</span>
                         </div>
                       </>
                     )}
@@ -312,7 +384,7 @@ export function PublicPaymentPage() {
                             <span className="text-[10px] text-red-400">Overdue settlement surcharge</span>
                           </div>
                         </div>
-                        <span className="font-black">${payment.lateFee.toFixed(2)}</span>
+                        <span className="font-black">${payment.lateFee.toFixed(2)} / ៛{Math.round(payment.lateFee * (payment.exchangeRate || 4100)).toLocaleString()}</span>
                       </div>
                     )}
                   </div>
@@ -322,7 +394,14 @@ export function PublicPaymentPage() {
                   {/* Total */}
                   <div className="flex items-center justify-between p-4 bg-amber-50 border border-amber-200 rounded-2xl">
                     <span className="text-xs font-bold uppercase tracking-wider text-amber-800">Total Amount Due</span>
-                    <span className="text-2xl md:text-3xl font-black tracking-tight text-amber-600 font-mono">${payment.total.toFixed(2)}</span>
+                    <div className="text-right">
+                      <span className="text-2xl md:text-3xl font-black tracking-tight text-amber-600 font-mono block">
+                        ${payment.total.toFixed(2)} / ៛{Math.round(payment.total * (payment.exchangeRate || 4100)).toLocaleString()}
+                      </span>
+                      <span className="text-[10px] text-amber-800 font-bold block mt-0.5">
+                        USD / KHR @ 1 = {(payment.exchangeRate || 4100).toLocaleString()}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
@@ -415,7 +494,10 @@ export function PublicPaymentPage() {
                               <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Account: {selectedOpt.accountName}</p>
                               {selectedOpt.accountNumber && <p className="text-sm font-mono text-gray-350">{selectedOpt.accountNumber}</p>}
                               <p className="text-3xl font-black text-white font-mono mt-2">
-                                {selectedOpt.currency === "KHR" ? "៛" : "$"}{payment.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                {paidDetails.symbol}
+                                {paidDetails.isKhr
+                                  ? Math.round(paidDetails.total).toLocaleString()
+                                  : paidDetails.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                               </p>
                               <p className="text-[9px] font-mono text-gray-405">Ref: {refCode}</p>
                             </div>
@@ -498,9 +580,12 @@ export function PublicPaymentPage() {
                               </div>
                               <div className="h-px bg-white/10 my-1" />
                               <div className="flex justify-between items-baseline">
-                                <span className="text-xs text-gray-300">Total Settle Rate</span>
+                                <span className="text-xs text-gray-300 font-medium">Total Settle Rate</span>
                                 <span className="text-2xl font-black text-amber-400 font-mono">
-                                  {selectedOpt.currency === "KHR" ? "៛" : "$"}{payment.total.toLocaleString()}
+                                  {paidDetails.symbol}
+                                  {paidDetails.isKhr
+                                    ? Math.round(paidDetails.total).toLocaleString()
+                                    : paidDetails.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </span>
                               </div>
                             </div>
@@ -609,7 +694,12 @@ export function PublicPaymentPage() {
                         <div className="h-px bg-white/10 my-1" />
                         <div className="flex justify-between items-baseline">
                           <span className="text-xs text-gray-300 font-medium">Total Settlement</span>
-                          <span className="text-2xl font-black text-amber-400 font-mono">${payment.total.toFixed(2)}</span>
+                          <span className="text-2xl font-black text-amber-400 font-mono">
+                            {paidDetails.symbol}
+                            {paidDetails.isKhr
+                              ? Math.round(paidDetails.total).toLocaleString()
+                              : paidDetails.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
                         </div>
                       </div>
 
@@ -647,7 +737,12 @@ export function PublicPaymentPage() {
 
                         <div className="text-center space-y-1">
                           <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">RentFlow Direct Transfer</p>
-                          <p className="text-3xl font-black text-white font-mono">${payment.total.toFixed(2)}</p>
+                          <p className="text-3xl font-black text-white font-mono">
+                            {paidDetails.symbol}
+                            {paidDetails.isKhr
+                              ? Math.round(paidDetails.total).toLocaleString()
+                              : paidDetails.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </p>
                           <p className="text-[9px] font-mono text-gray-400">Ref: {refCode}</p>
                         </div>
 
@@ -708,7 +803,16 @@ export function PublicPaymentPage() {
                     <CheckCircle2 className="w-7 h-7 text-emerald-600" />
                   </div>
                   <p className="text-[10px] text-slate-500 uppercase tracking-widest font-extrabold">Payment Successful for Invoice {payment.invoiceNumber || `INV-${payment.id.substring(0, 8).toUpperCase()}`}</p>
-                  <p className="mt-1 text-2xl md:text-3xl font-black text-slate-900 font-mono">${payment.total.toFixed(2)}</p>
+                  <p className="mt-1 text-2xl md:text-3xl font-black text-slate-900 font-mono">
+                    {paidDetails.isKhr 
+                      ? `៛${Math.round(paidDetails.total).toLocaleString()}` 
+                      : `$${payment.total.toFixed(2)}`}
+                  </p>
+                  {paidDetails.isKhr && (
+                    <p className="text-[10px] text-emerald-700 font-bold tracking-wide bg-emerald-500/10 py-1 px-3.5 rounded-full inline-block border border-emerald-500/20 mt-1">
+                      {payment.total.toFixed(2)} USD @ 1 USD = {paidDetails.rate} KHR
+                    </p>
+                  )}
                   <p className="mt-2 text-[10px] text-emerald-700 font-bold tracking-wide bg-emerald-500/10 py-1 px-3.5 rounded-full inline-block border border-emerald-500/20">
                     Settle logged: {payment.paidDate || new Date().toISOString().split('T')[0]}
                   </p>
@@ -785,8 +889,18 @@ export function PublicPaymentPage() {
 
                   <div className="flex items-center justify-between pt-1">
                     <span className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider">Total Paid</span>
-                    <span className="text-xl font-bold font-mono text-slate-900">${payment.total.toFixed(2)}</span>
+                    <span className="text-xl font-bold font-mono text-slate-900">
+                      {paidDetails.isKhr 
+                        ? `៛${Math.round(paidDetails.total).toLocaleString()}` 
+                        : `$${payment.total.toFixed(2)}`}
+                    </span>
                   </div>
+                  {paidDetails.isKhr && (
+                    <div className="flex justify-between text-[10px] text-slate-400 font-semibold pt-1 border-t border-slate-100 mt-1">
+                      <span>USD Original</span>
+                      <span>${payment.total.toFixed(2)} USD</span>
+                    </div>
+                  )}
 
                   <div className="bg-slate-50 border border-slate-100 rounded-2xl p-3.5 flex items-center justify-between">
                     <div>

@@ -7,6 +7,7 @@ import {
 import { Button } from "../components/Button";
 import { Badge } from "../components/Badge";
 import { api } from "../lib/api";
+import { useCurrency } from "../contexts/CurrencyContext";
 
 const getStayDays = (invoice: any) => {
   if (!invoice || !invoice.billingPeriodStart || !invoice.billingPeriodEnd) return 1;
@@ -17,6 +18,7 @@ const getStayDays = (invoice: any) => {
 };
 
 export function Payments() {
+  const { enableMultiCurrency, displayCurrency, exchangeRate, format, formatRaw, formatDual, formatDualRaw } = useCurrency();
   const [payments, setPayments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showRecordModal, setShowRecordModal] = useState(false);
@@ -27,6 +29,7 @@ export function Payments() {
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [currencyFilter, setCurrencyFilter] = useState("all");
 
   // Clipboard copy state for payments
   const [copiedInvoiceId, setCopiedInvoiceId] = useState<string | null>(null);
@@ -42,7 +45,8 @@ export function Payments() {
   
   // New invoice state
   const [newPayment, setNewPayment] = useState({
-    tenantId: "", amount: "", month: "", paymentMethod: "qr_code", status: "pending", billingCycle: "monthly"
+    tenantId: "", amount: "", month: "", paymentMethod: "qr_code", status: "pending", billingCycle: "monthly",
+    currencyCode: "USD", exchangeRateUsed: 1.00
   });
   const [tenants, setTenants] = useState<any[]>([]);
   const [rooms, setRooms] = useState<any[]>([]);
@@ -140,6 +144,13 @@ export function Payments() {
           invoiceType: p.invoiceType || p.invoice_type,
           billingPeriodStart: p.billingPeriodStart || p.billing_period_start,
           billingPeriodEnd: p.billingPeriodEnd || p.billing_period_end,
+          originalAmount: p.originalAmount || rentAmount,
+          currencyCode: p.currencyCode || "USD",
+          exchangeRateUsed: p.exchangeRateUsed || 1.00,
+          amountInUsd: p.amountInUsd || rentAmount,
+          paidAmount: p.paidAmount,
+          currency: p.currency,
+          usdEquivalent: p.usdEquivalent,
         };
       });
       
@@ -209,6 +220,8 @@ export function Payments() {
         tenantId,
         amount: rentAmount.toString(),
         billingCycle: billingCycle,
+        currencyCode: "USD",
+        exchangeRateUsed: 1.00
       }));
     } else {
       setNewPayment(prev => ({
@@ -216,6 +229,8 @@ export function Payments() {
         tenantId: "",
         amount: "",
         billingCycle: 'monthly',
+        currencyCode: "USD",
+        exchangeRateUsed: 1.00
       }));
     }
   };
@@ -224,6 +239,7 @@ export function Payments() {
     if (!newPayment.tenantId || !newPayment.amount || !newPayment.month) return;
     setError("");
     try {
+      const isKhr = newPayment.currencyCode === "KHR";
       await api.createPayment({
         tenantId: newPayment.tenantId,
         amount: parseFloat(newPayment.amount),
@@ -232,10 +248,13 @@ export function Payments() {
         status: newPayment.status,
         utility_amount: 0,
         paidDate: newPayment.status === "paid" ? new Date().toISOString().split("T")[0] : null,
+        currencyCode: newPayment.currencyCode || "USD",
+        exchangeRateUsed: isKhr ? exchangeRate : 1.00,
       });
       setShowRecordModal(false);
       setNewPayment({
-        tenantId: "", amount: "", month: "", paymentMethod: "qr_code", status: "pending", billingCycle: "monthly"
+        tenantId: "", amount: "", month: getCurrentMonthString(), paymentMethod: "qr_code", status: "pending", billingCycle: "monthly",
+        currencyCode: "USD", exchangeRateUsed: 1.00
       });
       fetchPayments();
     } catch (err: any) {
@@ -279,7 +298,8 @@ export function Payments() {
                           p.room.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           p.invoiceId.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesStatus = statusFilter === "all" || p.status === statusFilter;
-    return matchesSearch && matchesStatus;
+    const matchesCurrency = currencyFilter === "all" || p.currencyCode === currencyFilter || p.currency === currencyFilter;
+    return matchesSearch && matchesStatus && matchesCurrency;
   });
 
   // Metric summaries
@@ -306,7 +326,8 @@ export function Payments() {
         <div className="flex gap-2">
           <Button icon={Plus} variant="primary" onClick={() => {
             setNewPayment({
-              tenantId: "", amount: "", month: getCurrentMonthString(), paymentMethod: "qr_code", status: "pending", billingCycle: "monthly"
+              tenantId: "", amount: "", month: getCurrentMonthString(), paymentMethod: "qr_code", status: "pending", billingCycle: "monthly",
+              currencyCode: "USD", exchangeRateUsed: 1.00
             });
             setShowRecordModal(true);
           }}>
@@ -333,7 +354,7 @@ export function Payments() {
             <span className="text-xs font-medium">Collected Revenue</span>
             <CheckCircle className="w-4 h-4 text-emerald-500" />
           </div>
-          <p className="text-2xl font-bold text-emerald-600">${collectedAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+          <p className="text-2xl font-bold text-emerald-600">{format(collectedAmount)}</p>
           <p className="text-[10px] text-emerald-500/80 mt-1">✔ Settled accounts</p>
         </div>
         <div className="bg-card rounded-[1.25rem] p-4 border border-foreground/5 shadow-sm hover:shadow-md transition-shadow">
@@ -341,7 +362,7 @@ export function Payments() {
             <span className="text-xs font-medium">Outstanding Balances</span>
             <Clock className="w-4 h-4 text-amber-500" />
           </div>
-          <p className="text-2xl font-bold text-amber-600">${outstandingAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+          <p className="text-2xl font-bold text-amber-600">{format(outstandingAmount)}</p>
           <p className="text-[10px] text-amber-500/80 mt-1">Awaiting settlement</p>
         </div>
         <div className="bg-card rounded-[1.25rem] p-4 border border-foreground/5 shadow-sm hover:shadow-md transition-shadow">
@@ -387,7 +408,7 @@ export function Payments() {
             </div>
 
             {/* Filter Dropdown */}
-            <div className="flex gap-2 min-w-[200px]">
+            <div className="flex gap-2 min-w-[360px]">
               <div className="relative flex-1">
                 <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
                 <select
@@ -399,8 +420,24 @@ export function Payments() {
                   <option value="paid">Paid</option>
                   <option value="pending">Pending</option>
                   <option value="overdue">Overdue</option>
+                  <option value="refunded">Refunded</option>
                 </select>
               </div>
+
+              {enableMultiCurrency && (
+                <div className="relative flex-1">
+                  <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+                  <select
+                    value={currencyFilter}
+                    onChange={(e) => setCurrencyFilter(e.target.value)}
+                    className="w-full pl-9 pr-4 py-2 border border-border rounded-xl bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary text-xs font-semibold uppercase tracking-wider"
+                  >
+                    <option value="all">Currency: All</option>
+                    <option value="USD">USD ($)</option>
+                    <option value="KHR">KHR (៛)</option>
+                  </select>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -442,13 +479,27 @@ export function Payments() {
                         {p.month}
                       </td>
                       <td className="px-6 py-4">
-                        ${p.rent.toFixed(2)}
+                        <div className="font-medium text-foreground">{format(p.rent)}</div>
+                        {enableMultiCurrency && (
+                          <div className="text-[10px] text-muted-foreground">
+                            {displayCurrency === "USD" 
+                              ? `៛${Math.round(p.rent * exchangeRate).toLocaleString()}`
+                              : `$${p.amountInUsd ? parseFloat(p.amountInUsd).toFixed(2) : p.rent.toFixed(2)}`}
+                          </div>
+                        )}
                       </td>
                       <td className="px-6 py-4 font-bold text-foreground">
-                        ${p.total.toFixed(2)}
+                        <div className="font-bold text-foreground">{format(p.total)}</div>
+                        {enableMultiCurrency && (
+                          <div className="text-[10px] font-normal text-muted-foreground">
+                            {displayCurrency === "USD" 
+                              ? `៛${Math.round(p.total * exchangeRate).toLocaleString()}`
+                              : `$${p.total.toFixed(2)}`}
+                          </div>
+                        )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <Badge variant={p.status === "paid" ? "success" : p.status === "overdue" ? "danger" : p.status === "cancelled" || p.status === "duplicate" ? "default" : "warning"}>
+                        <Badge variant={p.status === "paid" ? "success" : p.status === "overdue" ? "danger" : p.status === "cancelled" || p.status === "duplicate" ? "default" : p.status === "refunded" ? "danger" : "warning"}>
                           {p.status.toUpperCase()}
                         </Badge>
                       </td>
@@ -508,10 +559,15 @@ export function Payments() {
               
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                <label className="text-sm text-muted-foreground mb-1 block">{(newPayment as any).billingCycle === 'daily' ? 'Daily Rent ($) *' : 'Monthly Rent ($) *'}</label>
+                  <label className="text-sm text-muted-foreground mb-1 block">
+                    {enableMultiCurrency 
+                      ? `${newPayment.billingCycle === 'daily' ? 'Daily Rent' : 'Monthly Rent'} (${newPayment.currencyCode || "USD"}) *`
+                      : `${newPayment.billingCycle === 'daily' ? 'Daily Rent ($)' : 'Monthly Rent ($)'} *`
+                    }
+                  </label>
                   <input 
                     type="number" 
-                    placeholder="350" 
+                    placeholder={newPayment.currencyCode === "KHR" ? "1435000" : "350"} 
                     value={newPayment.amount}
                     onChange={(e) => setNewPayment({ ...newPayment, amount: e.target.value })}
                     className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary font-medium" 
@@ -529,6 +585,29 @@ export function Payments() {
                 </div>
               </div>
 
+              {enableMultiCurrency && (
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-sm text-muted-foreground mb-1 block">Invoice Currency *</label>
+                    <select
+                      value={newPayment.currencyCode || "USD"}
+                      onChange={(e) => setNewPayment({ ...newPayment, currencyCode: e.target.value })}
+                      className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary font-medium"
+                    >
+                      <option value="USD">USD ($)</option>
+                      <option value="KHR">KHR (៛)</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-col justify-end">
+                    {(newPayment.currencyCode === "KHR") && (
+                      <div className="text-[10px] text-muted-foreground bg-muted p-2 rounded-lg border border-border leading-tight font-semibold">
+                        Exchange Rate:<br/>1 USD = {exchangeRate} KHR
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* Live Calculations Summary */}
               {(() => {
                 const rentVal = parseFloat(newPayment.amount) || 0;
@@ -543,6 +622,10 @@ export function Payments() {
                   const diffTime = Math.abs(end.getTime() - start.getTime());
                   days = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) || 1;
                 }
+
+                const isKhr = newPayment.currencyCode === "KHR";
+                const amountInUsd = isKhr ? (rentVal / exchangeRate) : rentVal;
+                const amountInKhr = isKhr ? rentVal : (rentVal * exchangeRate);
 
                 return (
                   <div className="p-4 bg-primary/5 border border-primary/10 rounded-2xl space-y-2">
@@ -562,12 +645,24 @@ export function Payments() {
                       )}
                       <div className="flex justify-between">
                         <span>Base Rent:</span>
-                        <span className="font-semibold text-foreground">${rentVal.toFixed(2)}</span>
+                        <span className="font-semibold text-foreground">
+                          {isKhr ? `៛${Math.round(rentVal).toLocaleString()}` : `$${rentVal.toFixed(2)}`}
+                        </span>
                       </div>
+                      {enableMultiCurrency && (
+                        <div className="flex justify-between text-muted-foreground">
+                          <span>Equivalent:</span>
+                          <span>
+                            {isKhr ? `$${amountInUsd.toFixed(2)}` : `៛${Math.round(amountInKhr).toLocaleString()}`}
+                          </span>
+                        </div>
+                      )}
                       <div className="h-px bg-foreground/10 my-1" />
                       <div className="flex justify-between font-bold text-sm text-foreground">
                         <span>Estimated Total:</span>
-                        <span className="text-primary">${rentVal.toFixed(2)}</span>
+                        <span className="text-primary">
+                          {isKhr ? `៛${Math.round(rentVal).toLocaleString()}` : `$${rentVal.toFixed(2)}`}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -745,7 +840,9 @@ export function Payments() {
                             <td className="p-3 sm:p-4 text-center text-muted-foreground text-xs font-semibold">
                               {isDaily ? `${days} ${days === 1 ? 'Day' : 'Days'}` : '1 Month'}
                             </td>
-                            <td className="p-3 sm:p-4 pr-4 sm:pr-6 text-right font-black text-foreground text-base">${selectedInvoice.rent.toFixed(2)}</td>
+                            <td className="p-3 sm:p-4 pr-4 sm:pr-6 text-right">
+                              <div className="font-black text-foreground text-base">{formatDualRaw(selectedInvoice.rent, selectedInvoice.currencyCode || 'USD')}</div>
+                            </td>
                           </tr>
                         );
                       })()}
@@ -762,7 +859,9 @@ export function Payments() {
                             </div>
                           </td>
                           <td className="p-3 sm:p-4 text-center text-muted-foreground text-xs font-semibold">{selectedInvoice.elecUsage} kWh</td>
-                          <td className="p-3 sm:p-4 pr-4 sm:pr-6 text-right font-bold text-foreground">${selectedInvoice.elecCost.toFixed(2)}</td>
+                          <td className="p-3 sm:p-4 pr-4 sm:pr-6 text-right">
+                            <div className="font-bold text-foreground">{formatDualRaw(selectedInvoice.elecCost, selectedInvoice.currencyCode || 'USD')}</div>
+                          </td>
                         </tr>
                       )}
 
@@ -778,7 +877,9 @@ export function Payments() {
                             </div>
                           </td>
                           <td className="p-3 sm:p-4 text-center text-muted-foreground text-xs font-semibold">{selectedInvoice.waterUsage} m³</td>
-                          <td className="p-3 sm:p-4 pr-4 sm:pr-6 text-right font-bold text-foreground">${selectedInvoice.waterCost.toFixed(2)}</td>
+                          <td className="p-3 sm:p-4 pr-4 sm:pr-6 text-right">
+                            <div className="font-bold text-foreground">{formatDualRaw(selectedInvoice.waterCost, selectedInvoice.currencyCode || 'USD')}</div>
+                          </td>
                         </tr>
                       )}
 
@@ -792,7 +893,9 @@ export function Payments() {
                             <div className="text-xs text-rose-500/80 mt-1">Applied for late invoice settlement</div>
                           </td>
                           <td className="p-3 sm:p-4 text-center text-rose-500/80 text-xs font-bold">Late Charge</td>
-                          <td className="p-3 sm:p-4 pr-4 sm:pr-6 text-right font-black text-rose-600 text-base">${selectedInvoice.lateFee.toFixed(2)}</td>
+                          <td className="p-3 sm:p-4 pr-4 sm:pr-6 text-right">
+                            <div className="font-black text-rose-600 text-base">{formatDualRaw(selectedInvoice.lateFee, selectedInvoice.currencyCode || 'USD')}</div>
+                          </td>
                         </tr>
                       )}
                     </tbody>
@@ -803,7 +906,21 @@ export function Payments() {
               {/* Right Column: Totals Summary & Status Cards */}
               <div className="lg:col-span-5 flex flex-col justify-between space-y-6 print:space-y-6">
                 <div className="space-y-6">
-                  {selectedInvoice.status === "paid" ? (
+                  {selectedInvoice.status === "refunded" ? (
+                    /* Refunded Status Card */
+                    <div className="flex items-start gap-4 p-5 bg-rose-500/5 rounded-2xl border-2 border-rose-500/20 w-full relative overflow-hidden shadow-sm">
+                      <div className="absolute top-0 right-0 w-24 h-24 bg-rose-500/5 rounded-full -mr-8 -mt-8 pointer-events-none" />
+                      <div className="w-12 h-12 bg-rose-500/10 rounded-xl flex items-center justify-center border-2 border-rose-500/20 shrink-0 text-rose-600">
+                        <AlertTriangle className="w-6 h-6 animate-pulse" />
+                      </div>
+                      <div className="space-y-1">
+                        <div className="text-[10px] font-black uppercase tracking-widest text-rose-600">Refunded Transaction</div>
+                        <p className="text-xs text-rose-800 font-bold leading-relaxed">
+                          This invoice was fully refunded. Original currency: {selectedInvoice.currency || selectedInvoice.currencyCode}, refund amount: {formatRaw(selectedInvoice.paidAmount || selectedInvoice.originalAmount || selectedInvoice.total, selectedInvoice.currency || selectedInvoice.currencyCode)}.
+                        </p>
+                      </div>
+                    </div>
+                  ) : selectedInvoice.status === "paid" ? (
                     /* Official Payment Receipt Card */
                     <div className="flex items-start gap-4 p-5 bg-emerald-500/5 rounded-2xl border-2 border-emerald-500/20 w-full relative overflow-hidden shadow-sm">
                       <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/5 rounded-full -mr-8 -mt-8 pointer-events-none" />
@@ -853,17 +970,17 @@ export function Payments() {
                             ? `Daily Room Stay (${getStayDays(selectedInvoice)} ${getStayDays(selectedInvoice) === 1 ? 'day' : 'days'}):` 
                             : 'Monthly Base Lease:'}
                         </span>
-                        <span className="text-foreground">${selectedInvoice.rent.toFixed(2)}</span>
+                        <span className="text-foreground">{formatDualRaw(selectedInvoice.rent, selectedInvoice.currencyCode || 'USD')}</span>
                       </div>
                       {selectedInvoice.utilityAmount > 0 && (
                         <>
                           <div className="flex justify-between font-semibold">
                             <span>Electricity:</span>
-                            <span className="text-foreground">${(selectedInvoice.utilityAmount * 0.7).toFixed(2)}</span>
+                            <span className="text-foreground">{formatDualRaw(selectedInvoice.utilityAmount * 0.7, selectedInvoice.currencyCode || 'USD')}</span>
                           </div>
                           <div className="flex justify-between font-semibold">
                             <span>Water:</span>
-                            <span className="text-foreground">${(selectedInvoice.utilityAmount * 0.3).toFixed(2)}</span>
+                            <span className="text-foreground">{formatDualRaw(selectedInvoice.utilityAmount * 0.3, selectedInvoice.currencyCode || 'USD')}</span>
                           </div>
                         </>
                       )}
@@ -871,15 +988,33 @@ export function Payments() {
                       {selectedInvoice.lateFee > 0 && (
                         <div className="flex justify-between font-semibold text-rose-500">
                           <span>Late Settlement Fee:</span>
-                          <span>+${selectedInvoice.lateFee.toFixed(2)}</span>
+                          <span>+{formatDualRaw(selectedInvoice.lateFee, selectedInvoice.currencyCode || 'USD')}</span>
                         </div>
                       )}
                       
                       <div className="border-t border-dashed border-foreground/15 my-1" />
                       
-                      <div className="flex justify-between items-baseline p-4 bg-primary/10 rounded-xl border border-primary/20">
-                        <span className="font-black text-xs text-foreground uppercase tracking-widest">Grand Total:</span>
-                        <span className="text-3xl font-black text-primary font-mono select-all">${selectedInvoice.total.toFixed(2)}</span>
+                      <div className="flex flex-col p-4 bg-primary/10 rounded-xl border border-primary/20 gap-2">
+                        <div className="flex justify-between items-baseline">
+                          <span className="font-black text-xs text-foreground uppercase tracking-widest">Grand Total:</span>
+                          <span className="text-3xl font-black text-primary font-mono select-all">{formatDualRaw(selectedInvoice.total, selectedInvoice.currencyCode || 'USD')}</span>
+                        </div>
+                        {enableMultiCurrency && (
+                          <div className="flex justify-between items-baseline border-t border-primary/20 pt-2">
+                            <span className="font-black text-xs text-foreground/70 uppercase tracking-widest">KHR Equivalent:</span>
+                            <span className="text-xl font-bold text-foreground font-mono">
+                              ៛{Math.round(selectedInvoice.total * exchangeRate).toLocaleString()}
+                            </span>
+                          </div>
+                        )}
+                        {enableMultiCurrency && (
+                          <div className="text-[10px] text-muted-foreground/80 font-medium pt-1">
+                            Exchange Rate: 1 USD = {exchangeRate.toLocaleString()} KHR
+                            {selectedInvoice.status === "paid" && selectedInvoice.currency !== "USD" && (
+                              <> · Paid: {formatRaw(selectedInvoice.paidAmount, selectedInvoice.currency)} (at rate {selectedInvoice.exchangeRateUsed})</>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -919,7 +1054,31 @@ export function Payments() {
                 >
                   Print
                 </Button>
-                {selectedInvoice.status !== "paid" && (
+                {selectedInvoice.status === "paid" && (
+                  <Button 
+                    variant="outline" 
+                    icon={AlertTriangle} 
+                    disabled={updatingId === selectedInvoice.id} 
+                    onClick={async () => {
+                      if (confirm("Are you sure you want to refund this payment? This action is irreversible.")) {
+                        setUpdatingId(selectedInvoice.id);
+                        try {
+                          await api.post(`/payments/${selectedInvoice.id}/refund`);
+                          setSelectedInvoice((prev: any) => ({ ...prev, status: "refunded" }));
+                          fetchPayments();
+                        } catch (err: any) {
+                          alert(err.message || "Failed to refund payment");
+                        } finally {
+                          setUpdatingId(null);
+                        }
+                      }
+                    }}
+                    className="text-amber-600 border-amber-200 hover:bg-amber-50 hover:border-amber-300 font-bold"
+                  >
+                    Refund Payment
+                  </Button>
+                )}
+                {selectedInvoice.status !== "paid" && selectedInvoice.status !== "refunded" && (
                   <>
                     <Button 
                       variant="outline" 

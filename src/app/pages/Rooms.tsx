@@ -4,8 +4,10 @@ import { Badge } from "../components/Badge";
 import { useState, useEffect } from "react";
 import { api } from "../lib/api";
 import RoomTypeService from "../services/RoomTypeService";
+import { useCurrency } from "../contexts/CurrencyContext";
 
 export function Rooms() {
+  const { format, enableMultiCurrency, displayCurrency, exchangeRate } = useCurrency();
   const [rooms, setRooms] = useState<any[]>([]);
   const [roomTypes, setRoomTypes] = useState<any[]>([]);
   const [selectedRoom, setSelectedRoom] = useState<any>(null);
@@ -169,7 +171,17 @@ export function Rooms() {
                   <td className="px-6 py-4 whitespace-nowrap"><span className="text-sm font-medium text-foreground">Room {room.roomNumber}</span></td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-muted-foreground capitalize">{room.roomType?.name || room.type}</td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-foreground">
-                    ${room.rent}/{room.roomType?.billingCycle === 'daily' || room.billingCycle === 'daily' ? 'day' : 'month'}
+                    <div>{format(room.rent)}/{room.roomType?.billingCycle === 'daily' || room.billingCycle === 'daily' ? 'day' : 'month'}</div>
+                    {enableMultiCurrency && displayCurrency === "USD" && (
+                      <div className="text-[10px] text-muted-foreground mt-0.5">
+                        ៛{Math.round(room.rent * exchangeRate).toLocaleString()}/{room.roomType?.billingCycle === 'daily' || room.billingCycle === 'daily' ? 'day' : 'month'}
+                      </div>
+                    )}
+                    {enableMultiCurrency && displayCurrency === "KHR" && (
+                      <div className="text-[10px] text-muted-foreground mt-0.5">
+                        ${parseFloat(room.rent).toFixed(2)}/{room.roomType?.billingCycle === 'daily' || room.billingCycle === 'daily' ? 'day' : 'month'}
+                      </div>
+                    )}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-muted-foreground">{room.tenant || "—"}</td>
                   <td className="px-6 py-4 whitespace-nowrap">
@@ -202,9 +214,19 @@ export function Rooms() {
                 <label className="text-sm text-muted-foreground">
                   {selectedRoom.roomType?.billingCycle === 'daily' || selectedRoom.billingCycle === 'daily' ? 'Daily Rent' : 'Monthly Rent'}
                 </label>
-                <p className="text-foreground font-medium">
-                  ${selectedRoom.rent}/{selectedRoom.roomType?.billingCycle === 'daily' || selectedRoom.billingCycle === 'daily' ? 'day' : 'month'}
-                </p>
+                <div className="text-foreground font-medium">
+                  <div>{format(selectedRoom.rent)}/{selectedRoom.roomType?.billingCycle === 'daily' || selectedRoom.billingCycle === 'daily' ? 'day' : 'month'}</div>
+                  {enableMultiCurrency && displayCurrency === "USD" && (
+                    <div className="text-xs text-muted-foreground">
+                      ៛{Math.round(selectedRoom.rent * exchangeRate).toLocaleString()}/{selectedRoom.roomType?.billingCycle === 'daily' || selectedRoom.billingCycle === 'daily' ? 'day' : 'month'}
+                    </div>
+                  )}
+                  {enableMultiCurrency && displayCurrency === "KHR" && (
+                    <div className="text-xs text-muted-foreground">
+                      ${parseFloat(selectedRoom.rent).toFixed(2)}/{selectedRoom.roomType?.billingCycle === 'daily' || selectedRoom.billingCycle === 'daily' ? 'day' : 'month'}
+                    </div>
+                  )}
+                </div>
               </div>
               <div><label className="text-sm text-muted-foreground">Capacity</label><p className="text-foreground font-medium">{selectedRoom.capacity} person(s)</p></div>
               <div><label className="text-sm text-muted-foreground">Tenant</label><p className="text-foreground font-medium">{selectedRoom.tenant?.name || "None"}</p></div>

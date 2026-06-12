@@ -24,7 +24,7 @@ RentFlow is a full-stack multi-owner SaaS platform for managing rental propertie
 - **Platform Invoices & Payments** — View all invoices and payment records system-wide
 - **Analytics** — Occupancy distribution, revenue trends, payment status, and owner property charts
 - **Activity Logs** — Platform-wide action audit trail
-- **Settings** — Platform name configuration (currency and timezone are locked to USD and Asia/Phnom_Penh)
+- **Settings** — Platform name configuration (timezone locked to Asia/Phnom_Penh)
 
 ### Owner Dashboard
 - **Dashboard Overview** — Tenant count, occupancy rates, revenue, pending payments, maintenance requests, expenses, net profit
@@ -38,7 +38,7 @@ RentFlow is a full-stack multi-owner SaaS platform for managing rental propertie
 - **Financial Reports** — Income, Expense, P&L, Occupancy, and Tenant Summary reports with PDF/Excel/CSV export
 - **Calendar** — Visual scheduling for rent due dates, utility cycles, and contract milestones
 - **Communications** — In-app notifications and SMS dispatch
-- **Settings** — Property name/address/contact configuration, profile management, dark/light theme toggle
+- **Settings** — Property name/address/contact configuration, profile management, dark/light theme toggle, **multi-currency configuration**
 
 ### Public Tenant Portal (No Login Required)
 - **Invoice Checkout** — Tenants view invoice details, landlord KHQR/bank info, and upload proof-of-payment receipts
@@ -47,11 +47,59 @@ RentFlow is a full-stack multi-owner SaaS platform for managing rental propertie
 
 ---
 
+## Multi-Currency Support (USD / KHR)
+
+RentFlow supports dual-currency operation with **USD as the base currency** and **Cambodian Riel (KHR ៛)** as the secondary currency.
+
+### How It Works
+
+| Aspect | Detail |
+|--------|--------|
+| **Base Currency** | USD — all internal calculations and reports use USD |
+| **Secondary Currency** | KHR (Cambodian Riel, ៛) |
+| **Default Rate** | 1 USD = 4,100 KHR |
+| **Rate Management** | Admin can update the exchange rate manually from Settings |
+| **Rate History** | Every rate change is logged with timestamp and previous value |
+| **Historical Safety** | Changing the rate does **not** retroactively alter past transactions |
+
+### Transaction-Level Currency Tracking
+
+Every contract and payment record stores:
+- `original_amount` — the amount entered by the user
+- `currency_code` — `USD` or `KHR`
+- `exchange_rate_used` — the rate at the time of the transaction
+- `amount_in_usd` — the normalised USD equivalent for reporting
+
+### Frontend Currency Toggle
+
+A global **USD / KHR** toggle is available in the Owner Sidebar. Switching currency:
+- Re-displays all monetary values across Dashboard, Contracts, Payments, and Rooms pages
+- Converts amounts using the live exchange rate from `CurrencyContext`
+- Does **not** alter any stored data
+
+### Settings — Exchange Rate Panel
+
+Located in **Settings → Multi-Currency**:
+- Enable / disable KHR support
+- Update the live exchange rate
+- View a full exchange rate history log (timestamp, old rate → new rate, changed by)
+
+### Migrations Added
+
+| Migration | Description |
+|-----------|-------------|
+| `2026_06_11_100000_create_exchange_rate_histories_table` | Stores rate change history |
+| `2026_06_11_100001_add_multi_currency_columns_to_contracts_and_payments` | Adds `currency_code`, `exchange_rate_used`, `original_amount`, `amount_in_usd` to contracts & payments |
+
+---
+
 ## System Defaults
 
 | Setting | Value | Configurable? |
 |---------|-------|:---:|
-| Currency | USD ($) | No |
+| Base Currency | USD ($) | No |
+| Secondary Currency | KHR (៛) | Yes (toggle in Settings) |
+| Default Exchange Rate | 1 USD = 4,100 KHR | Yes (admin-editable) |
 | Timezone | Asia/Phnom_Penh (GMT+7) | No |
 
 ---
@@ -145,7 +193,7 @@ Room-management-system/
 │   ├── app/
 │   │   ├── components/
 │   │   │   ├── layout/
-│   │   │   │   ├── Sidebar.tsx           # Owner sidebar navigation
+│   │   │   │   ├── Sidebar.tsx           # Owner sidebar (incl. currency toggle)
 │   │   │   │   ├── SuperAdminLayout.tsx  # Super Admin layout & sidebar
 │   │   │   │   ├── DashboardLayout.tsx   # Owner layout wrapper
 │   │   │   │   └── Header.tsx            # Top header bar
@@ -153,9 +201,12 @@ Room-management-system/
 │   │   │   ├── Button.tsx
 │   │   │   ├── StatCard.tsx
 │   │   │   └── RoomTypes/
+│   │   ├── contexts/
+│   │   │   ├── AuthContext.tsx
+│   │   │   └── CurrencyContext.tsx       # Global USD/KHR currency state
 │   │   ├── pages/
 │   │   │   ├── Login.tsx
-│   │   │   ├── Dashboard.tsx             # Owner dashboard
+│   │   │   ├── Dashboard.tsx             # Owner dashboard (currency-aware)
 │   │   │   ├── SuperAdminDashboard.tsx   # Super Admin dashboard
 │   │   │   ├── OwnerManagement.tsx       # Owner CRUD (Super Admin)
 │   │   │   ├── PropertyOverview.tsx      # Global properties (Super Admin)
@@ -164,21 +215,19 @@ Room-management-system/
 │   │   │   ├── SuperAdminAnalytics.tsx
 │   │   │   ├── SuperAdminActivityLogs.tsx
 │   │   │   ├── SuperAdminSettings.tsx
-│   │   │   ├── Rooms.tsx
+│   │   │   ├── Rooms.tsx                 # Currency-aware room pricing
 │   │   │   ├── Tenants.tsx
-│   │   │   ├── Contracts.tsx
-│   │   │   ├── Payments.tsx
+│   │   │   ├── Contracts.tsx             # Currency-aware contract creation/renewal
+│   │   │   ├── Payments.tsx              # Currency-aware payment recording
 │   │   │   ├── Maintenance.tsx
 │   │   │   ├── Expenses.tsx
 │   │   │   ├── Utilities.tsx
 │   │   │   ├── Reports.tsx
 │   │   │   ├── Calendar.tsx
 │   │   │   ├── Communications.tsx
-│   │   │   ├── Settings.tsx
+│   │   │   ├── Settings.tsx              # Incl. exchange rate & history panel
 │   │   │   ├── PublicPaymentPage.tsx     # Tenant invoice portal
-│   │   │   └── PublicContractSignPage.tsx # Tenant signing portal
-│   │   ├── contexts/
-│   │   │   └── AuthContext.tsx
+│   │   │   └── PublicContractSignPage.tsx # Tenant signing portal (currency-aware)
 │   │   └── lib/
 │   │       └── api.ts                    # API client
 │   └── index.css                         # Design system
@@ -197,7 +246,7 @@ Room-management-system/
 │   │   │   │   ├── MaintenanceController.php
 │   │   │   │   ├── ExpenseController.php
 │   │   │   │   ├── UtilityController.php
-│   │   │   │   ├── SettingController.php
+│   │   │   │   ├── SettingController.php  # Incl. exchange rate CRUD & history
 │   │   │   │   ├── ReportController.php
 │   │   │   │   ├── NotificationController.php
 │   │   │   │   ├── TenantPortalController.php
@@ -211,12 +260,13 @@ Room-management-system/
 │   │       ├── Room.php
 │   │       ├── RoomType.php
 │   │       ├── Tenant.php
-│   │       ├── Contract.php
-│   │       ├── Payment.php
+│   │       ├── Contract.php              # currency_code, exchange_rate_used, amount_in_usd
+│   │       ├── Payment.php               # currency_code, exchange_rate_used, amount_in_usd
 │   │       ├── MaintenanceRequest.php
 │   │       ├── Expense.php
 │   │       ├── Utility.php
 │   │       ├── Setting.php
+│   │       ├── ExchangeRateHistory.php   # Rate change audit log
 │   │       ├── Notification.php
 │   │       └── ActivityLog.php
 │   ├── database/

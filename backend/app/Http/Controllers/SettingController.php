@@ -18,6 +18,9 @@ class SettingController extends Controller
                 'currency' => 'USD',
                 'timezone' => 'Asia/Phnom_Penh',
                 'theme' => 'light',
+                'enable_multi_currency' => false,
+                'secondary_currency' => 'KHR',
+                'exchange_rate' => 4100.00,
             ]);
         }
 
@@ -35,22 +38,26 @@ class SettingController extends Controller
                 'gracePeriodDays'=> (int)   $settings->grace_period_days,
             ],
             'invoiceDueDay'        => (int) $settings->invoice_due_day,
+            'enableMultiCurrency'  => (bool) $settings->enable_multi_currency,
+            'secondaryCurrency'    => $settings->secondary_currency,
+            'exchangeRate'         => (float) $settings->exchange_rate,
         ]);
     }
 
     public function update(Request $request): JsonResponse
     {
         $v = $request->validate([
-            'propertyName'     => 'sometimes|string|max:255',
-            'address'          => 'nullable|string|max:500',
-            'phone'            => 'nullable|string|max:50',
-            'email'            => 'nullable|email|max:255',
-
-
-            'lateFeeAmount'    => 'nullable|numeric|min:0',
-            'lateFeeType'      => 'nullable|in:fixed,percentage',
-            'gracePeriodDays'  => 'nullable|integer|min:0|max:30',
-            'invoiceDueDay'    => 'nullable|integer|min:1|max:28',
+            'propertyName'        => 'sometimes|string|max:255',
+            'address'             => 'nullable|string|max:500',
+            'phone'               => 'nullable|string|max:50',
+            'email'               => 'nullable|email|max:255',
+            'lateFeeAmount'       => 'nullable|numeric|min:0',
+            'lateFeeType'         => 'nullable|in:fixed,percentage',
+            'gracePeriodDays'     => 'nullable|integer|min:0|max:30',
+            'invoiceDueDay'       => 'nullable|integer|min:1|max:28',
+            'enableMultiCurrency' => 'sometimes|boolean',
+            'secondaryCurrency'   => 'sometimes|string|max:10',
+            'exchangeRate'        => 'sometimes|numeric|min:0',
         ]);
 
         $settings = $this->scopeByOwner(Setting::query(), $request)->first();
@@ -62,6 +69,9 @@ class SettingController extends Controller
                 'currency' => 'USD',
                 'timezone' => 'Asia/Phnom_Penh',
                 'theme' => 'light',
+                'enable_multi_currency' => false,
+                'secondary_currency' => 'KHR',
+                'exchange_rate' => 4100.00,
             ]);
         }
 
@@ -76,9 +86,33 @@ class SettingController extends Controller
         if (isset($v['lateFeeType']))     $data['late_fee_type']      = $v['lateFeeType'];
         if (isset($v['gracePeriodDays'])) $data['grace_period_days']  = $v['gracePeriodDays'];
         if (isset($v['invoiceDueDay']))   $data['invoice_due_day']    = $v['invoiceDueDay'];
+        if (isset($v['enableMultiCurrency'])) $data['enable_multi_currency'] = $v['enableMultiCurrency'];
+        if (isset($v['secondaryCurrency']))   $data['secondary_currency']   = $v['secondaryCurrency'];
+        
+        $oldRate = $settings->exchange_rate;
+        if (isset($v['exchangeRate']))        $data['exchange_rate']        = $v['exchangeRate'];
 
         $settings->update($data);
+
+        // Record history log if the exchange rate value has changed
+        if (isset($v['exchangeRate']) && floatval($oldRate) !== floatval($v['exchangeRate'])) {
+            \App\Models\ExchangeRateHistory::create([
+                'user_id' => $request->user()->id,
+                'currency_code' => $v['secondaryCurrency'] ?? $settings->secondary_currency ?? 'KHR',
+                'rate' => $v['exchangeRate'],
+            ]);
+        }
+
         return $this->success($settings->fresh(), 'Settings updated successfully');
+    }
+
+    public function exchangeRateHistory(Request $request): JsonResponse
+    {
+        $history = $this->scopeByOwner(\App\Models\ExchangeRateHistory::query(), $request)
+            ->orderBy('created_at', 'desc')
+            ->get();
+            
+        return $this->success($history);
     }
 
     public function profile(Request $request): JsonResponse

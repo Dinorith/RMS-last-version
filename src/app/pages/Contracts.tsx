@@ -3,6 +3,7 @@ import { Badge } from "../components/Badge";
 import { Button } from "../components/Button";
 import { useState, useEffect } from "react";
 import { api } from "../lib/api";
+import { useCurrency } from "../contexts/CurrencyContext";
 
 const calculateOneMonthLater = (dateStr: string) => {
   if (!dateStr) return "";
@@ -15,6 +16,7 @@ const calculateOneMonthLater = (dateStr: string) => {
 };
 
 export function Contracts() {
+  const { enableMultiCurrency, exchangeRate, formatRaw, formatDualRaw } = useCurrency();
   const [contracts, setContracts] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState<"all" | "monthly" | "daily">("all");
   const [showUploadModal, setShowUploadModal] = useState(false);
@@ -30,7 +32,9 @@ export function Contracts() {
     rentAmount: "", 
     billingCycle: "monthly",
     terms: "",
-    status: "draft" // default to web-based draft signature
+    status: "draft",
+    selectedCurrency: "USD",
+    exchangeRateUsed: 1.00
   });
   const [selectedContract, setSelectedContract] = useState<any>(null);
 
@@ -249,9 +253,14 @@ export function Contracts() {
         billingCycle: newContract.billingCycle,
         terms: newContract.terms || "Standard lease agreement.",
         status: newContract.status,
+        selectedCurrency: newContract.selectedCurrency,
+        exchangeRateUsed: newContract.selectedCurrency === "USD" ? 1.00 : exchangeRate,
       });
       setShowUploadModal(false);
-      setNewContract({ tenantId: "", roomId: "", startDate: "", endDate: "", rentAmount: "", billingCycle: "monthly", terms: "", status: "draft" });
+      setNewContract({
+        tenantId: "", roomId: "", startDate: "", endDate: "", rentAmount: "", billingCycle: "monthly", terms: "", status: "draft",
+        selectedCurrency: "USD", exchangeRateUsed: 1.00
+      });
       fetchContracts();
     } catch (err: any) { setError(err.message || "Failed to create contract"); }
   };
@@ -358,7 +367,9 @@ export function Contracts() {
             rentAmount: "",
             billingCycle: "monthly",
             terms: "",
-            status: "draft"
+            status: "draft",
+            selectedCurrency: "USD",
+            exchangeRateUsed: 1.00
           });
           setShowUploadModal(true);
         }}>
@@ -482,7 +493,12 @@ export function Contracts() {
                             <div><span className="block text-[10px] text-muted-foreground/75">{contract.billingCycle === 'daily' ? 'Check-in' : 'Start Date'}</span><span className="font-medium text-foreground">{(contract.startDate || "").substring(0, 10)}</span></div>
                             <div><span className="block text-[10px] text-muted-foreground/75">{contract.billingCycle === 'daily' ? 'Check-out' : 'End Date'}</span><span className="font-medium text-foreground">{(contract.endDate || "").substring(0, 10)}</span></div>
                             <div><span className="block text-[10px] text-muted-foreground/75">Duration</span><span className="font-medium text-foreground">{getDurationText(contract)}</span></div>
-                            <div><span className="block text-[10px] text-muted-foreground/75">{contract.billingCycle === 'daily' ? 'Daily Rate' : 'Monthly Rent'}</span><span className="font-medium text-foreground">${contract.rentAmount}/{contract.billingCycle === 'daily' ? 'day' : 'mo'}</span></div>
+                            <div>
+                              <span className="block text-[10px] text-muted-foreground/75">{contract.billingCycle === 'daily' ? 'Daily Rate' : 'Monthly Rent'}</span>
+                              <span className="font-medium text-foreground block">
+                                {formatDualRaw(contract.rentAmount, contract.selectedCurrency || 'USD')}/{contract.billingCycle === 'daily' ? 'day' : 'mo'}
+                              </span>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -649,9 +665,14 @@ export function Contracts() {
                   <span className="text-muted-foreground text-xs">Billing Cycle:</span>
                   <span className="font-bold text-foreground text-xs uppercase">{selectedContract.billingCycle || 'monthly'}</span>
                 </div>
-                <div className="flex justify-between">
+                 <div className="flex justify-between">
                   <span className="text-muted-foreground text-xs">Rent Rate:</span>
-                  <span className="font-semibold text-foreground text-xs">${selectedContract.rentAmount}/{selectedContract.billingCycle === 'daily' ? 'day' : 'mo'}</span>
+                  <div className="text-right">
+                    <span className="font-semibold text-foreground text-xs block">
+                      {formatDualRaw(selectedContract.rentAmount, selectedContract.selectedCurrency || 'USD')}
+                      /{selectedContract.billingCycle === 'daily' ? 'day' : 'mo'}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -715,13 +736,44 @@ export function Contracts() {
                 </div>
                 <div>
                   <label className="text-sm text-muted-foreground mb-1 block">
-                    {newContract.billingCycle === 'daily' ? 'Daily Rate ($) *' : 'Monthly Rent ($) *'}
+                    {enableMultiCurrency ? `Rent Currency *` : `Rent Rate ($) *`}
                   </label>
-                  <input type="number" placeholder="350" value={newContract.rentAmount}
-                    onChange={(e) => setNewContract({ ...newContract, rentAmount: e.target.value })}
-                    className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary" />
+                  {enableMultiCurrency ? (
+                    <select
+                      value={newContract.selectedCurrency}
+                      onChange={(e) => setNewContract({ ...newContract, selectedCurrency: e.target.value, rentAmount: "" })}
+                      className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary font-medium"
+                    >
+                      <option value="USD">USD ($)</option>
+                      <option value="KHR">KHR (៛)</option>
+                    </select>
+                  ) : (
+                    <input type="number" placeholder="350" value={newContract.rentAmount}
+                      onChange={(e) => setNewContract({ ...newContract, rentAmount: e.target.value })}
+                      className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary" />
+                  )}
                 </div>
               </div>
+
+              {enableMultiCurrency && (
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-sm text-muted-foreground mb-1 block">
+                      {newContract.billingCycle === 'daily' ? 'Daily Rate *' : 'Monthly Rent *'}
+                    </label>
+                    <input type="number" placeholder={newContract.selectedCurrency === "USD" ? "350" : "1435000"} value={newContract.rentAmount}
+                      onChange={(e) => setNewContract({ ...newContract, rentAmount: e.target.value })}
+                      className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary" />
+                  </div>
+                  <div className="flex flex-col justify-end">
+                    {newContract.selectedCurrency === "KHR" && (
+                      <div className="text-[10px] text-muted-foreground bg-muted p-2 rounded-lg border border-border leading-tight font-semibold">
+                        Exchange Rate:<br/>1 USD = {exchangeRate} KHR
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Dynamic Live Calculations Preview */}
               {(() => {
@@ -731,11 +783,17 @@ export function Contracts() {
                 if (isNaN(start.getTime()) || isNaN(end.getTime()) || start >= end) return null;
                 
                 const rateVal = parseFloat(newContract.rentAmount) || 0;
+                const isKhr = newContract.selectedCurrency === "KHR";
                 
                 if (newContract.billingCycle === "daily") {
                   const diffTime = Math.abs(end.getTime() - start.getTime());
                   const diffDays = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
                   const totalCost = diffDays * rateVal;
+                  
+                  const rateUsd = isKhr ? (rateVal / exchangeRate) : rateVal;
+                  const rateKhr = isKhr ? rateVal : (rateVal * exchangeRate);
+                  const totalUsd = isKhr ? (totalCost / exchangeRate) : totalCost;
+                  const totalKhr = isKhr ? totalCost : (totalCost * exchangeRate);
                   
                   return (
                     <div className="p-4 bg-primary/5 border border-primary/20 rounded-2xl space-y-2 animate-in fade-in slide-in-from-top-2 duration-150">
@@ -751,12 +809,28 @@ export function Contracts() {
                         </div>
                         <div className="flex justify-between">
                           <span>Daily Rate:</span>
-                          <span>${rateVal.toFixed(2)} / day</span>
+                          <span>
+                            {isKhr ? `៛${Math.round(rateVal).toLocaleString()}` : `$${rateVal.toFixed(2)}`}
+                            {enableMultiCurrency && (
+                              <span className="text-muted-foreground text-[10px] ml-1">
+                                ({isKhr ? `$${rateUsd.toFixed(2)}` : `៛${Math.round(rateKhr).toLocaleString()}`})
+                              </span>
+                            )}
+                          </span>
                         </div>
                         <div className="h-px bg-foreground/10 my-1" />
-                        <div className="flex justify-between font-black text-sm text-foreground">
+                        <div className="flex justify-between font-black text-sm text-foreground items-baseline">
                           <span>Estimated Total Stay Rent:</span>
-                          <span className="text-primary">${totalCost.toFixed(2)}</span>
+                          <div className="text-right">
+                            <span className="text-primary">
+                              {isKhr ? `៛${Math.round(totalCost).toLocaleString()}` : `$${totalCost.toFixed(2)}`}
+                            </span>
+                            {enableMultiCurrency && (
+                              <span className="text-[10px] text-muted-foreground block font-medium">
+                                Equivalent: {isKhr ? `$${totalUsd.toFixed(2)}` : `៛${Math.round(totalKhr).toLocaleString()}`}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -766,6 +840,11 @@ export function Contracts() {
                   const diffMonths = Math.max(1, (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth()));
                   const totalCost = diffMonths * rateVal;
                   
+                  const rateUsd = isKhr ? (rateVal / exchangeRate) : rateVal;
+                  const rateKhr = isKhr ? rateVal : (rateVal * exchangeRate);
+                  const totalUsd = isKhr ? (totalCost / exchangeRate) : totalCost;
+                  const totalKhr = isKhr ? totalCost : (totalCost * exchangeRate);
+
                   return (
                     <div className="p-4 bg-primary/5 border border-primary/20 rounded-2xl space-y-2 animate-in fade-in slide-in-from-top-2 duration-150">
                       <h4 className="text-xs font-black uppercase text-primary tracking-wider">Live Lease Preview</h4>
@@ -780,12 +859,28 @@ export function Contracts() {
                         </div>
                         <div className="flex justify-between">
                           <span>Monthly Rate:</span>
-                          <span>${rateVal.toFixed(2)} / mo</span>
+                          <span>
+                            {isKhr ? `៛${Math.round(rateVal).toLocaleString()}` : `$${rateVal.toFixed(2)}`}
+                            {enableMultiCurrency && (
+                              <span className="text-muted-foreground text-[10px] ml-1">
+                                ({isKhr ? `$${rateUsd.toFixed(2)}` : `៛${Math.round(rateKhr).toLocaleString()}`})
+                              </span>
+                            )}
+                          </span>
                         </div>
                         <div className="h-px bg-foreground/10 my-1" />
-                        <div className="flex justify-between font-black text-sm text-foreground">
+                        <div className="flex justify-between font-black text-sm text-foreground items-baseline">
                           <span>Total Contract Valuation:</span>
-                          <span className="text-primary">${totalCost.toFixed(2)}</span>
+                          <div className="text-right">
+                            <span className="text-primary">
+                              {isKhr ? `៛${Math.round(totalCost).toLocaleString()}` : `$${totalCost.toFixed(2)}`}
+                            </span>
+                            {enableMultiCurrency && (
+                              <span className="text-[10px] text-muted-foreground block font-medium">
+                                Equivalent: {isKhr ? `$${totalUsd.toFixed(2)}` : `៛${Math.round(totalKhr).toLocaleString()}`}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -839,7 +934,20 @@ export function Contracts() {
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div>
                   <span className="text-muted-foreground">Current Rent</span>
-                  <p className="font-semibold text-foreground">${renewingContract.rentAmount}/mo</p>
+                  <p className="font-semibold text-foreground text-sm">
+                    {renewingContract.selectedCurrency === "KHR"
+                      ? `៛${Math.round(parseFloat(renewingContract.rentAmount) * parseFloat(renewingContract.exchangeRateUsed)).toLocaleString()}`
+                      : `$${parseFloat(renewingContract.rentAmount).toFixed(2)}`}
+                    /mo
+                  </p>
+                  {enableMultiCurrency && (
+                    <span className="text-[10px] text-muted-foreground block font-medium">
+                      {renewingContract.selectedCurrency === "KHR"
+                        ? `$${parseFloat(renewingContract.rentAmount).toFixed(2)}`
+                        : `៛${Math.round(parseFloat(renewingContract.rentAmount) * exchangeRate).toLocaleString()}`}
+                      /mo
+                    </span>
+                  )}
                 </div>
                 <div>
                   <span className="text-muted-foreground">Expires</span>
@@ -847,7 +955,20 @@ export function Contracts() {
                 </div>
                 <div className="col-span-2 pt-2 border-t border-border">
                   <span className="text-muted-foreground">New Rent (preview)</span>
-                  <p className="font-semibold text-green-600 text-lg">${newRentPreview}/mo</p>
+                  <p className="font-semibold text-green-600 text-lg">
+                    {renewingContract.selectedCurrency === "KHR"
+                      ? `៛${Math.round(parseFloat(newRentPreview) * parseFloat(renewingContract.exchangeRateUsed)).toLocaleString()}`
+                      : `$${parseFloat(newRentPreview).toFixed(2)}`}
+                    /mo
+                  </p>
+                  {enableMultiCurrency && (
+                    <span className="text-[10px] text-muted-foreground block font-medium">
+                      {renewingContract.selectedCurrency === "KHR"
+                        ? `$${parseFloat(newRentPreview).toFixed(2)}`
+                        : `៛${Math.round(parseFloat(newRentPreview) * exchangeRate).toLocaleString()}`}
+                      /mo
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

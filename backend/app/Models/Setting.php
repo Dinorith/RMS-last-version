@@ -15,6 +15,7 @@ class Setting extends Model
         'electricity_rate', 'water_rate',
         'late_fee_amount', 'late_fee_type', 'grace_period_days', 'invoice_due_day',
         'room_types', 'user_id',
+        'enable_multi_currency', 'secondary_currency', 'exchange_rate',
     ];
 
     public function owner()
@@ -29,5 +30,7 @@ class Setting extends Model
         'grace_period_days' => 'integer',
         'invoice_due_day' => 'integer',
         'room_types' => 'array',
+        'enable_multi_currency' => 'boolean',
+        'exchange_rate' => 'decimal:2',
     ];
 }

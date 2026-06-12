@@ -77,6 +77,13 @@ class PaymentController extends Controller
                 'billingPeriodStart' => $p->billing_period_start,
                 'billingPeriodEnd' => $p->billing_period_end,
                 'invoiceNumber' => $p->invoice_number ?? ('INV-' . strtoupper(substr($p->id, 0, 8))),
+                'originalAmount' => $p->original_amount,
+                'currencyCode' => $p->currency_code,
+                'exchangeRateUsed' => $p->exchange_rate_used,
+                'amountInUsd' => $p->amount_in_usd,
+                'paidAmount' => $p->paid_amount,
+                'currency' => $p->currency,
+                'usdEquivalent' => $p->usd_equivalent,
                 'property' => [
                     'name' => $settings->property_name ?? 'RentFlow Property Group Ltd.',
                     'address' => $settings->address ?? 'Suite 500, 100 Innovation Way, Tech District',
@@ -123,8 +130,10 @@ class PaymentController extends Controller
             'paidDate' => 'nullable|date',
             'status' => 'nullable|in:pending,paid,overdue,cancelled,duplicate',
             'month' => 'required|string',
-            'paymentMethod' => 'nullable|in:qr_code,credit_card',
+            'paymentMethod' => 'nullable|in:qr_code,credit_card,cash',
             'dueDate' => 'nullable|date',
+            'currencyCode' => 'nullable|string|max:10',
+            'exchangeRateUsed' => 'nullable|numeric|min:0',
         ]);
 
         $status = $v['status'] ?? 'pending';
@@ -145,6 +154,21 @@ class PaymentController extends Controller
             $contract = \App\Models\Contract::where('tenant_id', $v['tenantId'])
                 ->orderBy('created_at', 'desc')
                 ->first();
+        }
+
+        $currencyCode = $v['currencyCode'] ?? $contract->selected_currency ?? 'USD';
+        $exchangeRateUsed = $v['exchangeRateUsed'] ?? ($contract ? $contract->exchange_rate_used : ($settings->exchange_rate ?? 4100.00));
+        if ($currencyCode === 'USD') {
+            $exchangeRateUsed = 1.00;
+        }
+
+        $amountInRequest = floatval($v['amount']);
+        if ($currencyCode === 'USD') {
+            $originalAmount = $amountInRequest;
+            $amountInUsd = $amountInRequest;
+        } else {
+            $originalAmount = $amountInRequest;
+            $amountInUsd = $exchangeRateUsed > 0 ? round($originalAmount / $exchangeRateUsed, 2) : $originalAmount;
         }
 
         $billingCycle = $contract?->billing_cycle ?? $tenant->room->roomType->billing_cycle ?? 'monthly';
@@ -179,7 +203,6 @@ class PaymentController extends Controller
         if (!$dueDate) {
             if ($billingCycle === 'daily') {
                 $defaultDate = now()->startOfMonth()->day($dueDay);
-                // If the monthly due day has already passed, default to now + grace period days
                 if ($defaultDate->lt(now()->startOfDay())) {
                     $dueDate = now()->addDays($settings->grace_period_days ?? 5)->format('Y-m-d');
                 } else {
@@ -194,7 +217,7 @@ class PaymentController extends Controller
             'tenant_id' => $v['tenantId'],
             'room_id' => $tenant->room_id,
             'contract_id' => $contract?->id,
-            'amount' => $v['amount'],
+            'amount' => $amountInUsd,
             'due_date' => $dueDate,
             'paid_date' => $paidDate,
             'status' => $status,
@@ -206,6 +229,13 @@ class PaymentController extends Controller
             'receipt_number' => $status === 'paid' ? $this->generateReceiptNumber() : null,
             'invoice_number' => Payment::generateInvoiceNumber(),
             'user_id' => $request->user()->id,
+            'original_amount' => $originalAmount,
+            'currency_code' => $currencyCode,
+            'exchange_rate_used' => $exchangeRateUsed,
+            'amount_in_usd' => $amountInUsd,
+            'paid_amount' => $status === 'paid' ? $originalAmount : null,
+            'currency' => $status === 'paid' ? $currencyCode : 'USD',
+            'usd_equivalent' => $status === 'paid' ? $amountInUsd : null,
         ]);
 
         $invoiceId = $payment->invoice_number ?? ('INV-' . strtoupper(substr($payment->id, 0, 8)));
@@ -220,25 +250,51 @@ class PaymentController extends Controller
         if (!$payment) return $this->error('Payment not found', 'not_found', null, 404);
 
         $v = $request->validate([
-            'status' => 'sometimes|in:pending,paid,overdue,cancelled,duplicate',
+            'status' => 'sometimes|in:pending,paid,overdue,cancelled,duplicate,refunded',
             'paidDate' => 'nullable|date',
             'amount' => 'sometimes|numeric|min:0',
-            'paymentMethod' => 'sometimes|in:qr_code,credit_card',
+            'paymentMethod' => 'sometimes|in:qr_code,credit_card,cash',
+            'paidAmount' => 'nullable|numeric|min:0',
+            'currency' => 'nullable|string|max:10',
+            'exchangeRateUsed' => 'nullable|numeric|min:0',
+            'usdEquivalent' => 'nullable|numeric|min:0',
         ]);
 
         $data = [];
         if (isset($v['status'])) {
             $data['status'] = $v['status'];
-            // Auto-generate receipt number when marked as paid
             if ($v['status'] === 'paid') {
                 $data['paid_date'] = $v['paidDate'] ?? now()->format('Y-m-d');
                 if (!$payment->receipt_number) {
                     $data['receipt_number'] = $this->generateReceiptNumber();
                 }
+
+                // Settle currency details
+                $payCurrency = $v['currency'] ?? $payment->currency_code ?? 'USD';
+                $payRate = $v['exchangeRateUsed'] ?? $payment->exchange_rate_used ?? 1.00;
+                if ($payCurrency === 'USD') {
+                    $payRate = 1.00;
+                }
+
+                $totalInUsd = $payment->total;
+                $paidAmount = $v['paidAmount'] ?? ($payCurrency === 'USD' ? $totalInUsd : round($totalInUsd * $payRate, 2));
+                $usdEquivalent = $v['usdEquivalent'] ?? ($payCurrency === 'USD' ? $paidAmount : round($paidAmount / $payRate, 2));
+
+                $data['paid_amount'] = $paidAmount;
+                $data['currency'] = $payCurrency;
+                $data['exchange_rate_used'] = $payRate;
+                $data['usd_equivalent'] = $usdEquivalent;
             }
         }
         if (isset($v['paidDate'])) $data['paid_date'] = $v['paidDate'];
-        if (isset($v['amount'])) $data['amount'] = $v['amount'];
+        if (isset($v['amount'])) {
+            $data['amount'] = $v['amount'];
+            $data['amount_in_usd'] = $v['amount'];
+            // Also update original amount if in USD
+            if (($payment->currency_code ?? 'USD') === 'USD') {
+                $data['original_amount'] = $v['amount'];
+            }
+        }
         if (isset($v['paymentMethod'])) $data['payment_method'] = $v['paymentMethod'];
 
         $payment->update($data);
@@ -274,6 +330,13 @@ class PaymentController extends Controller
                     'total' => $p->total,
                     'dueDate' => $p->due_date, 'paidDate' => $p->paid_date,
                     'status' => $status,
+                    'originalAmount' => $p->original_amount,
+                    'currencyCode' => $p->currency_code,
+                    'exchangeRateUsed' => $p->exchange_rate_used,
+                    'amountInUsd' => $p->amount_in_usd,
+                    'paidAmount' => $p->paid_amount,
+                    'currency' => $p->currency,
+                    'usdEquivalent' => $p->usd_equivalent,
                 ];
             });
 
@@ -318,6 +381,13 @@ class PaymentController extends Controller
                 'total' => $payment->total,
             ],
             'paymentMethod' => $payment->payment_method,
+            'originalAmount' => (float)$payment->original_amount,
+            'currencyCode' => $payment->currency_code,
+            'exchangeRateUsed' => (float)$payment->exchange_rate_used,
+            'amountInUsd' => (float)$payment->amount_in_usd,
+            'paidAmount' => (float)$payment->paid_amount,
+            'currency' => $payment->currency,
+            'usdEquivalent' => (float)$payment->usd_equivalent,
             'property' => [
                 'name' => $settings->property_name ?? '',
                 'address' => $settings->address ?? '',
@@ -338,13 +408,44 @@ class PaymentController extends Controller
         return $this->success(['output' => trim($output)], 'Invoice generation completed');
     }
 
+    public function refund(Request $request, string $id): JsonResponse
+    {
+        $payment = $this->scopeByOwner(Payment::query(), $request)->find($id);
+        if (!$payment) return $this->error('Payment not found', 'not_found', null, 404);
+
+        if ($payment->status !== 'paid') {
+            return $this->error('Only paid invoices can be refunded.', 'invalid_status', null, 422);
+        }
+
+        $refundCurrency = $payment->currency ?? $payment->currency_code ?? 'USD';
+        $refundRate = $payment->exchange_rate_used ?? 1.00;
+        $refundAmount = $payment->paid_amount ?? $payment->original_amount ?? $payment->total;
+        $usdEquivalent = $payment->usd_equivalent ?? $payment->amount_in_usd ?? $payment->total;
+
+        $payment->update([
+            'status' => 'refunded',
+        ]);
+
+        $invoiceId = $payment->invoice_number ?? ('INV-' . strtoupper(substr($payment->id, 0, 8)));
+        $this->logActivity($request, 'payment_refunded', "Invoice {$invoiceId} refunded in original currency {$refundCurrency} ({$refundAmount}) using exchange rate {$refundRate}");
+
+        return $this->success([
+            'id' => $payment->id,
+            'status' => 'refunded',
+            'refundCurrency' => $refundCurrency,
+            'refundAmount' => (float)$refundAmount,
+            'exchangeRateUsed' => (float)$refundRate,
+            'usdEquivalent' => (float)$usdEquivalent,
+        ], 'Payment refunded successfully');
+    }
+
     public function destroy(Request $request, string $id): JsonResponse
     {
         $payment = $this->scopeByOwner(Payment::query(), $request)->find($id);
         if (!$payment) return $this->error('Payment not found', 'not_found', null, 404);
 
-        if ($payment->status === 'paid') {
-            return $this->error('Paid invoices cannot be deleted. Mark as cancelled instead.', 'invalid_action', null, 400);
+        if ($payment->status === 'paid' || $payment->status === 'refunded') {
+            return $this->error('Paid or refunded invoices cannot be deleted. Mark as cancelled instead.', 'invalid_action', null, 400);
         }
 
         $invoiceId = $payment->invoice_number ?? ('INV-' . strtoupper(substr($payment->id, 0, 8)));

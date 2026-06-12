@@ -59,6 +59,23 @@ export function Settings() {
   const [paymentOptionErrors, setPaymentOptionErrors] = useState<Record<string, string>>({});
   const [uploadingQr, setUploadingQr] = useState(false);
 
+  const [exchangeRateHistory, setExchangeRateHistory] = useState<any[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
+  const fetchExchangeRateHistory = async () => {
+    try {
+      setLoadingHistory(true);
+      const res = await api.getExchangeRateHistory();
+      if (res?.data) {
+        setExchangeRateHistory(res.data);
+      }
+    } catch (err) {
+      console.error("Error fetching exchange rate history:", err);
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -103,6 +120,12 @@ export function Settings() {
     fetchData();
   }, [user]);
 
+  useEffect(() => {
+    if (settings?.enableMultiCurrency) {
+      fetchExchangeRateHistory();
+    }
+  }, [settings?.enableMultiCurrency]);
+
   const handleSaveProfile = async () => {
     setSaving("profile");
     setMessage("");
@@ -132,6 +155,9 @@ export function Settings() {
     try {
       await api.updateSettings(settings);
       setMessage("Settings saved successfully!");
+      if (settings?.enableMultiCurrency) {
+        fetchExchangeRateHistory();
+      }
     } catch (err: any) { setMessage("Failed: " + (err.message || "Error")); }
     finally { setSaving(""); }
   };
@@ -480,10 +506,10 @@ export function Settings() {
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm text-muted-foreground mb-2">Currency</label>
+                <label className="block text-sm text-muted-foreground mb-2">Default Currency</label>
                 <div className="w-full px-4 py-2 border border-border rounded-lg bg-muted/50 text-foreground text-sm font-medium flex items-center gap-2">
                   <DollarSign className="w-4 h-4 text-primary shrink-0" /> USD ($) — US Dollar
-                  <span className="ml-auto text-[10px] text-muted-foreground bg-primary/10 px-2 py-0.5 rounded-full font-bold uppercase tracking-wide">Fixed</span>
+                  <span className="ml-auto text-[10px] text-muted-foreground bg-primary/10 px-2 py-0.5 rounded-full font-bold uppercase tracking-wide">Primary</span>
                 </div>
               </div>
               <div>
@@ -493,6 +519,106 @@ export function Settings() {
                   <span className="ml-auto text-[10px] text-muted-foreground bg-primary/10 px-2 py-0.5 rounded-full font-bold uppercase tracking-wide">Fixed</span>
                 </div>
               </div>
+            </div>
+
+            {/* Multi-Currency Settings */}
+            <div className="border-t border-foreground/10 pt-4 mt-4 space-y-4">
+              <div className="flex items-center gap-3 py-2">
+                <button
+                  type="button"
+                  onClick={() => setSettings({ ...settings, enableMultiCurrency: !settings.enableMultiCurrency })}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                    settings.enableMultiCurrency ? 'bg-blue-600' : 'bg-muted-foreground/30'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                      settings.enableMultiCurrency ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+                <span className="text-sm font-semibold text-foreground">Enable Multi-Currency</span>
+              </div>
+
+              {settings.enableMultiCurrency && (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 bg-muted/20 border border-foreground/5 rounded-2xl animate-in fade-in duration-200">
+                    <div>
+                      <label className="block text-sm text-muted-foreground mb-2">Secondary Currency (Optional)</label>
+                      <select
+                        value={settings.secondaryCurrency || "KHR"}
+                        onChange={(e) => setSettings({ ...settings, secondaryCurrency: e.target.value })}
+                        className="w-full px-4 py-2 border border-border rounded-lg bg-background text-foreground text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary"
+                      >
+                        <option value="KHR">KHR - Cambodian Riel (៛)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-sm text-muted-foreground mb-2">Exchange Rate</label>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm text-muted-foreground whitespace-nowrap">1 USD =</span>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={settings.exchangeRate || "4100.00"}
+                          onChange={(e) => setSettings({ ...settings, exchangeRate: parseFloat(e.target.value) || 0 })}
+                          className="w-full px-4 py-2 border border-border rounded-lg bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary text-sm font-medium"
+                        />
+                        <span className="text-sm text-muted-foreground font-semibold">KHR</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Exchange Rate History Log */}
+                  <div className="mt-4 p-4 bg-muted/10 border border-foreground/5 rounded-2xl space-y-3">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                      <Clock className="w-4 h-4 text-primary shrink-0" />
+                      <span>Exchange Rate History Log</span>
+                    </div>
+                    {loadingHistory ? (
+                      <div className="text-center py-4 text-xs text-muted-foreground">Loading history logs...</div>
+                    ) : exchangeRateHistory.length > 0 ? (
+                      <div className="overflow-x-auto max-h-[200px] overflow-y-auto pr-1">
+                        <table className="w-full text-xs text-left border-collapse">
+                          <thead>
+                            <tr className="border-b border-foreground/5 text-muted-foreground font-semibold">
+                              <th className="py-2 pb-1 text-left">Effective Date</th>
+                              <th className="py-2 pb-1 text-left">Currency Pair</th>
+                              <th className="py-2 pb-1 text-right">Exchange Rate</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {exchangeRateHistory.map((log: any) => (
+                              <tr key={log.id} className="border-b border-foreground/5 last:border-0 hover:bg-foreground/5 transition-colors">
+                                <td className="py-2 text-muted-foreground text-left">
+                                  {new Date(log.created_at).toLocaleString('en-US', {
+                                    year: 'numeric',
+                                    month: 'short',
+                                    day: 'numeric',
+                                    hour: '2-digit',
+                                    minute: '2-digit'
+                                  })}
+                                </td>
+                                <td className="py-2 font-medium text-foreground text-left">
+                                  USD ➔ {log.currency_code}
+                                </td>
+                                <td className="py-2 text-right font-mono font-bold text-foreground">
+                                  1 USD = {parseFloat(log.rate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {log.currency_code}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <div className="text-center py-6 border border-dashed border-foreground/10 rounded-xl text-xs text-muted-foreground">
+                        No previous exchange rate changes recorded.
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
             <div className="flex justify-end">
               <Button icon={Save} variant="primary" onClick={handleSaveSettings}>
@@ -954,10 +1080,23 @@ export function Settings() {
                 {paymentOptionForm.payment_type !== "cash" && (
                   <div>
                     <label className="block text-sm text-muted-foreground mb-2">Currency *</label>
-                    <div className="w-full px-4 py-2 border border-border rounded-lg bg-muted/50 text-foreground text-sm font-medium flex items-center gap-2">
-                      <DollarSign className="w-4 h-4 text-primary shrink-0" /> USD ($) — US Dollar
-                      <span className="ml-auto text-[10px] text-muted-foreground bg-primary/10 px-2 py-0.5 rounded-full font-bold uppercase tracking-wide">Fixed</span>
-                    </div>
+                    {settings?.enableMultiCurrency ? (
+                      <select
+                        value={paymentOptionForm.currency}
+                        onChange={(e) => setPaymentOptionForm({ ...paymentOptionForm, currency: e.target.value })}
+                        className="w-full px-4 py-2 border border-border rounded-lg bg-background text-foreground text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary"
+                      >
+                        <option value="USD">USD ($) — US Dollar</option>
+                        <option value={settings?.secondaryCurrency || "KHR"}>
+                          {settings?.secondaryCurrency || "KHR"} ({settings?.secondaryCurrency === "KHR" ? "៛" : ""}) — Secondary Currency
+                        </option>
+                      </select>
+                    ) : (
+                      <div className="w-full px-4 py-2 border border-border rounded-lg bg-muted/50 text-foreground text-sm font-medium flex items-center gap-2">
+                        <DollarSign className="w-4 h-4 text-primary shrink-0" /> USD ($) — US Dollar
+                        <span className="ml-auto text-[10px] text-muted-foreground bg-primary/10 px-2 py-0.5 rounded-full font-bold uppercase tracking-wide">Fixed</span>
+                      </div>
+                    )}
                   </div>
                 )}
 

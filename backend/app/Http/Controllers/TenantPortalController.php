@@ -205,11 +205,26 @@ class TenantPortalController extends Controller
         }
 
         $method = $request->input('paymentMethod', 'qr_code');
+        
+        $payCurrency = $request->input('currency', $p->currency_code ?? 'USD');
+        $payRate = $request->input('exchangeRateUsed', $p->exchange_rate_used ?? 1.00);
+        if ($payCurrency === 'USD') {
+            $payRate = 1.00;
+        }
+
+        $totalInUsd = $p->total;
+        $paidAmount = $request->input('paidAmount', ($payCurrency === 'USD' ? $totalInUsd : round($totalInUsd * $payRate, 2)));
+        $usdEquivalent = $payCurrency === 'USD' ? $paidAmount : round($paidAmount / $payRate, 2);
+
         $p->update([
             'status' => 'paid',
             'paid_at' => now(),
             'paid_date' => now()->toDateString(),
             'payment_method' => $method,
+            'paid_amount' => $paidAmount,
+            'currency' => $payCurrency,
+            'exchange_rate_used' => $payRate,
+            'usd_equivalent' => $usdEquivalent,
         ]);
 
         // Trigger system notification so the Landlord sees the payment instantly
@@ -310,6 +325,8 @@ class TenantPortalController extends Controller
             'endDate' => $c->end_date ? $c->end_date->toDateString() : null,
             'status' => $c->status,
             'terms' => $c->terms,
+            'selectedCurrency' => $c->selected_currency ?? 'USD',
+            'exchangeRateUsed' => (float)($c->exchange_rate_used ?? 1.0),
         ], 'Contract signed successfully!');
     }
 
@@ -322,6 +339,8 @@ class TenantPortalController extends Controller
         if (!$p) {
             return $this->error('Invoice not found', 'not_found', null, 404);
         }
+
+        $settings = \App\Models\Setting::where('user_id', $p->user_id)->first();
 
         $paymentOptions = \App\Models\PaymentOption::where('user_id', $p->user_id)
             ->where('is_active', true)
@@ -359,6 +378,16 @@ class TenantPortalController extends Controller
             'billingPeriodStart' => $p->billing_period_start ? $p->billing_period_start->toDateString() : null,
             'billingPeriodEnd' => $p->billing_period_end ? $p->billing_period_end->toDateString() : null,
             'paymentOptions' => $paymentOptions,
+            'enableMultiCurrency' => $settings ? (bool)$settings->enable_multi_currency : false,
+            'secondaryCurrency' => $settings ? $settings->secondary_currency : 'KHR',
+            'exchangeRate' => $settings ? (float)$settings->exchange_rate : 4100.00,
+            'originalAmount' => $p->original_amount ? (float)$p->original_amount : null,
+            'currencyCode' => $p->currency_code,
+            'exchangeRateUsed' => $p->exchange_rate_used ? (float)$p->exchange_rate_used : null,
+            'amountInUsd' => $p->amount_in_usd ? (float)$p->amount_in_usd : null,
+            'paidAmount' => $p->paid_amount ? (float)$p->paid_amount : null,
+            'currency' => $p->currency,
+            'usdEquivalent' => $p->usd_equivalent ? (float)$p->usd_equivalent : null,
         ], 'Invoice details retrieved successfully');
     }
 
@@ -384,6 +413,8 @@ class TenantPortalController extends Controller
             'endDate' => $c->end_date ? $c->end_date->toDateString() : null,
             'status' => $c->status,
             'terms' => $c->terms,
+            'selectedCurrency' => $c->selected_currency ?? 'USD',
+            'exchangeRateUsed' => (float)($c->exchange_rate_used ?? 1.0),
         ], 'Contract details retrieved successfully');
     }
 }
