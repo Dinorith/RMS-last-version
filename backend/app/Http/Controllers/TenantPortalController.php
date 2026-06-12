@@ -380,7 +380,7 @@ class TenantPortalController extends Controller
             'paymentOptions' => $paymentOptions,
             'enableMultiCurrency' => $settings ? (bool)$settings->enable_multi_currency : false,
             'secondaryCurrency' => $settings ? $settings->secondary_currency : 'KHR',
-            'exchangeRate' => $settings ? (float)$settings->exchange_rate : 4100.00,
+            'exchangeRate' => $settings ? (float)$settings->exchange_rate : 4000.00,
             'originalAmount' => $p->original_amount ? (float)$p->original_amount : null,
             'currencyCode' => $p->currency_code,
             'exchangeRateUsed' => $p->exchange_rate_used ? (float)$p->exchange_rate_used : null,

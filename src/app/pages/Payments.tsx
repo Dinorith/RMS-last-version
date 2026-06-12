@@ -193,6 +193,14 @@ export function Payments() {
     return () => clearInterval(interval);
   }, []);
 
+  // Ensure modal updates when exchange rate changes
+  useEffect(() => {
+    if (selectedInvoice) {
+      // Force a re-render of the selected invoice to apply new exchange rate
+      setSelectedInvoice({ ...selectedInvoice });
+    }
+  }, [exchangeRate]);
+
   const getCurrentMonthString = () => {
     const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     const now = new Date();

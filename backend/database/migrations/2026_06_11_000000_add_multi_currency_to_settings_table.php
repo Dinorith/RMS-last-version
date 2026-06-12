@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::table('settings', function (Blueprint $table) {
             $table->boolean('enable_multi_currency')->default(false)->after('theme');
             $table->string('secondary_currency', 10)->default('KHR')->after('enable_multi_currency');
-            $table->decimal('exchange_rate', 10, 2)->default(4100.00)->after('secondary_currency');
+            $table->decimal('exchange_rate', 10, 2)->default(4000.00)->after('secondary_currency');
         });
     }
 

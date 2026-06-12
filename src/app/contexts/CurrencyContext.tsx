@@ -22,7 +22,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   const [displayCurrency, setDisplayCurrencyState] = useState<"USD" | "KHR">("USD");
   const [enableMultiCurrency, setEnableMultiCurrency] = useState(false);
   const [secondaryCurrency, setSecondaryCurrency] = useState("KHR");
-  const [exchangeRate, setExchangeRate] = useState(4100);
+  const [exchangeRate, setExchangeRate] = useState(4000);
   const [loading, setLoading] = useState(true);
 
   const setDisplayCurrency = (curr: "USD" | "KHR") => {
@@ -36,7 +36,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       if (res?.data) {
         setEnableMultiCurrency(!!res.data.enableMultiCurrency);
         setSecondaryCurrency(res.data.secondaryCurrency || "KHR");
-        setExchangeRate(res.data.exchangeRate || 4100);
+        setExchangeRate(res.data.exchangeRate || 4000);
       }
     } catch (err) {
       console.error("Error fetching multi-currency settings:", err);

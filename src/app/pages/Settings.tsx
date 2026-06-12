@@ -3,6 +3,7 @@ import { Button } from "../components/Button";
 import { useState, useEffect } from "react";
 import { api } from "../lib/api";
 import { useAuth } from "../contexts/AuthContext";
+import { useCurrency } from "../contexts/CurrencyContext";
 import RoomTypeService from "../services/RoomTypeService";
 
 const formatQrCodeUrl = (url: string) => {
@@ -20,6 +21,7 @@ const formatQrCodeUrl = (url: string) => {
 
 export function Settings() {
   const { user, logout } = useAuth();
+  const { refreshSettings } = useCurrency();
   const [settings, setSettings] = useState<any>(null);
   const [profile, setProfile] = useState({ name: "", email: "" });
   const [rates, setRates] = useState({ electricityRate: "0.20", waterRate: "0.50" });
@@ -154,6 +156,7 @@ export function Settings() {
     setMessage("");
     try {
       await api.updateSettings(settings);
+      await refreshSettings();
       setMessage("Settings saved successfully!");
       if (settings?.enableMultiCurrency) {
         fetchExchangeRateHistory();
@@ -561,7 +564,7 @@ export function Settings() {
                           type="number"
                           step="0.01"
                           min="0"
-                          value={settings.exchangeRate || "4100.00"}
+                          value={settings.exchangeRate || "4000.00"}
                           onChange={(e) => setSettings({ ...settings, exchangeRate: parseFloat(e.target.value) || 0 })}
                           className="w-full px-4 py-2 border border-border rounded-lg bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary text-sm font-medium"
                         />

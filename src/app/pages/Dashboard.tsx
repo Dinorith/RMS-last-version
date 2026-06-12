@@ -330,8 +330,8 @@ export function Dashboard() {
                       {enableMultiCurrency && (
                         <div className="text-[10px] text-muted-foreground mt-0.5">
                           {displayCurrency === "USD" 
-                            ? `៛${Math.round(payment.amount * exchangeRate).toLocaleString()}`
-                            : `$${payment.amount.toFixed(2)}`}
+                            ? `៛${Math.round(parseFloat(payment.amount) * exchangeRate).toLocaleString()}`
+                            : `$${parseFloat(payment.amount).toFixed(2)}`}
                         </div>
                       )}
                     </td>
@@ -342,8 +342,8 @@ export function Dashboard() {
                           {enableMultiCurrency && (
                             <div className="text-[10px] text-muted-foreground mt-0.5">
                               {displayCurrency === "USD" 
-                                ? `៛${Math.round(payment.utilityAmount * exchangeRate).toLocaleString()}`
-                                : `$${payment.utilityAmount.toFixed(2)}`}
+                                ? `៛${Math.round(parseFloat(payment.utilityAmount) * exchangeRate).toLocaleString()}`
+                                : `$${parseFloat(payment.utilityAmount).toFixed(2)}`}
                             </div>
                           )}
                         </>
@@ -356,8 +356,8 @@ export function Dashboard() {
                           {enableMultiCurrency && (
                             <div className="text-[10px] text-destructive/80 mt-0.5">
                               {displayCurrency === "USD" 
-                                ? `៛${Math.round(payment.lateFee * exchangeRate).toLocaleString()}`
-                                : `$${payment.lateFee.toFixed(2)}`}
+                                ? `៛${Math.round(parseFloat(payment.lateFee) * exchangeRate).toLocaleString()}`
+                                : `$${parseFloat(payment.lateFee).toFixed(2)}`}
                             </div>
                           )}
                         </>
@@ -368,8 +368,8 @@ export function Dashboard() {
                       {enableMultiCurrency && (
                         <div className="text-[10px] font-normal text-muted-foreground mt-0.5">
                           {displayCurrency === "USD" 
-                            ? `៛${Math.round(payment.total * exchangeRate).toLocaleString()}`
-                            : `$${payment.total.toFixed(2)}`}
+                            ? `៛${Math.round(parseFloat(payment.total) * exchangeRate).toLocaleString()}`
+                            : `$${parseFloat(payment.total).toFixed(2)}`}
                         </div>
                       )}
                     </td>
@@ -402,7 +402,7 @@ export function Dashboard() {
                   <span className="text-muted-foreground">Current Rent</span>
                   <p className="font-semibold text-foreground">
                     {renewingContract.selectedCurrency === "KHR"
-                      ? `៛${Math.round(parseFloat(renewingContract.rentAmount) * parseFloat(renewingContract.exchangeRateUsed || 4100)).toLocaleString()}`
+                      ? `៛${Math.round(parseFloat(renewingContract.rentAmount) * exchangeRate).toLocaleString()}`
                       : `$${parseFloat(renewingContract.rentAmount).toFixed(2)}`}
                     /mo
                   </p>
@@ -423,7 +423,7 @@ export function Dashboard() {
                   <span className="text-muted-foreground">New Rent (preview)</span>
                   <p className="font-semibold text-primary text-lg">
                     {renewingContract.selectedCurrency === "KHR"
-                      ? `៛${Math.round(parseFloat(newRentPreview) * parseFloat(renewingContract.exchangeRateUsed || 4100)).toLocaleString()}`
+                      ? `៛${Math.round(parseFloat(newRentPreview) * exchangeRate).toLocaleString()}`
                       : `$${parseFloat(newRentPreview).toFixed(2)}`}
                     /mo
                   </p>

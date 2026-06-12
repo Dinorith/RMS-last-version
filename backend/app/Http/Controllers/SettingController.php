@@ -20,7 +20,7 @@ class SettingController extends Controller
                 'theme' => 'light',
                 'enable_multi_currency' => false,
                 'secondary_currency' => 'KHR',
-                'exchange_rate' => 4100.00,
+                'exchange_rate' => 4000.00,
             ]);
         }
 
@@ -71,7 +71,7 @@ class SettingController extends Controller
                 'theme' => 'light',
                 'enable_multi_currency' => false,
                 'secondary_currency' => 'KHR',
-                'exchange_rate' => 4100.00,
+                'exchange_rate' => 4000.00,
             ]);
         }
 

@@ -78,7 +78,7 @@ class ContractController extends Controller
         $settings = Setting::where('user_id', $request->user()->id)->first() ?? Setting::first();
         
         $selectedCurrency = $v['selectedCurrency'] ?? 'USD';
-        $exchangeRateUsed = $v['exchangeRateUsed'] ?? ($settings->exchange_rate ?? 4100.00);
+        $exchangeRateUsed = $v['exchangeRateUsed'] ?? ($settings->exchange_rate ?? 4000.00);
         if ($selectedCurrency === 'USD') {
             $exchangeRateUsed = 1.00;
         }

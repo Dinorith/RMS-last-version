@@ -157,7 +157,7 @@ class PaymentController extends Controller
         }
 
         $currencyCode = $v['currencyCode'] ?? $contract->selected_currency ?? 'USD';
-        $exchangeRateUsed = $v['exchangeRateUsed'] ?? ($contract ? $contract->exchange_rate_used : ($settings->exchange_rate ?? 4100.00));
+        $exchangeRateUsed = $v['exchangeRateUsed'] ?? ($contract ? $contract->exchange_rate_used : ($settings->exchange_rate ?? 4000.00));
         if ($currencyCode === 'USD') {
             $exchangeRateUsed = 1.00;
         }

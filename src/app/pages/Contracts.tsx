@@ -106,6 +106,16 @@ export function Contracts() {
 
   useEffect(() => { fetchContracts(); fetchTenants(); fetchRooms(); }, []);
 
+  // Ensure modals update when exchange rate changes
+  useEffect(() => {
+    if (selectedContract) {
+      setSelectedContract({ ...selectedContract });
+    }
+    if (renewingContract) {
+      setRenewingContract({ ...renewingContract });
+    }
+  }, [exchangeRate]);
+
   const getDefaultDates = () => {
     const today = new Date();
     const nextYear = new Date();
@@ -936,7 +946,7 @@ export function Contracts() {
                   <span className="text-muted-foreground">Current Rent</span>
                   <p className="font-semibold text-foreground text-sm">
                     {renewingContract.selectedCurrency === "KHR"
-                      ? `៛${Math.round(parseFloat(renewingContract.rentAmount) * parseFloat(renewingContract.exchangeRateUsed)).toLocaleString()}`
+                      ? `៛${Math.round(parseFloat(renewingContract.rentAmount) * exchangeRate).toLocaleString()}`
                       : `$${parseFloat(renewingContract.rentAmount).toFixed(2)}`}
                     /mo
                   </p>
@@ -957,7 +967,7 @@ export function Contracts() {
                   <span className="text-muted-foreground">New Rent (preview)</span>
                   <p className="font-semibold text-green-600 text-lg">
                     {renewingContract.selectedCurrency === "KHR"
-                      ? `៛${Math.round(parseFloat(newRentPreview) * parseFloat(renewingContract.exchangeRateUsed)).toLocaleString()}`
+                      ? `៛${Math.round(parseFloat(newRentPreview) * exchangeRate).toLocaleString()}`
                       : `$${parseFloat(newRentPreview).toFixed(2)}`}
                     /mo
                   </p>

@@ -114,7 +114,7 @@ export function Reports() {
     if (activeTab === "generator") {
       handleGenerateReport();
     }
-  }, [activeTab, reportType, reportMonth]);
+  }, [activeTab, reportType, reportMonth, exchangeRate]);
 
   // Export financial summary to CSV
   const exportSummaryCSV = () => {
@@ -320,7 +320,7 @@ export function Reports() {
                 <div className="bg-card rounded-3xl p-6 border border-foreground/10 shadow-brutal hover:shadow-md transition-all relative overflow-hidden group">
                   <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/5 rounded-full -mr-8 -mt-8 group-hover:scale-125 transition-transform" />
                   <p className="text-sm text-muted-foreground mb-1">Year to Date Revenue</p>
-                  <p className="text-3xl font-bold text-foreground">{formatDual(summaryData.ytdRevenue || 0)}</p>
+x                  <p className="text-3xl font-bold text-foreground">{formatDual(summaryData.ytdRevenue || 0)}</p>
                   <div className="flex items-center gap-1.5 mt-2">
                     <TrendingUp className="w-3.5 h-3.5 text-green-600" />
                     <span className="text-xs text-green-600 font-semibold">Net Income: {formatDual(summaryData.netProfit || 0)}</span>

@@ -57,7 +57,7 @@ RentFlow supports dual-currency operation with **USD as the base currency** and 
 |--------|--------|
 | **Base Currency** | USD — all internal calculations and reports use USD |
 | **Secondary Currency** | KHR (Cambodian Riel, ៛) |
-| **Default Rate** | 1 USD = 4,100 KHR |
+| **Default Rate** | 1 USD = 4,000 KHR |
 | **Rate Management** | Admin can update the exchange rate manually from Settings |
 | **Rate History** | Every rate change is logged with timestamp and previous value |
 | **Historical Safety** | Changing the rate does **not** retroactively alter past transactions |

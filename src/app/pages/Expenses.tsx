@@ -2,8 +2,10 @@ import { useState, useEffect } from "react";
 import { Plus, TrendingDown, TrendingUp, DollarSign, Trash2, Link2 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { api } from "../lib/api";
+import { useCurrency } from "../contexts/CurrencyContext";
 
 export function Expenses() {
+  const { format, enableMultiCurrency, displayCurrency, exchangeRate } = useCurrency();
   const [filterCategory, setFilterCategory] = useState<string>("all");
   const [showAddModal, setShowAddModal] = useState(false);
   const [expenses, setExpenses] = useState<any[]>([]);
@@ -96,7 +98,14 @@ export function Expenses() {
             <h3 className="text-sm text-muted-foreground">Total Expenses</h3>
             <TrendingDown className="w-5 h-5 text-red-500" />
           </div>
-          <div className="text-2xl font-bold text-foreground">${totalExpenses.toLocaleString()}</div>
+          <div className="text-2xl font-bold text-foreground">{format(totalExpenses)}</div>
+          {enableMultiCurrency && (
+            <div className="text-sm text-muted-foreground mt-2">
+              {displayCurrency === "USD" 
+                ? `៛${Math.round(totalExpenses * exchangeRate).toLocaleString()}`
+                : `$${totalExpenses.toFixed(2)}`}
+            </div>
+          )}
         </div>
         <div className="bg-card rounded-3xl p-6 border border-foreground/10 shadow-brutal">
           <div className="flex items-center justify-between mb-2">
@@ -117,10 +126,15 @@ export function Expenses() {
       <div className="bg-card rounded-3xl p-6 border border-foreground/10 shadow-brutal">
         <h2 className="text-xl font-semibold text-foreground mb-6">Income vs Expenses vs Profit</h2>
         <ResponsiveContainer width="100%" height={300}>
-          <BarChart data={monthlyData}>
+          <BarChart data={monthlyData.map(d => ({
+            ...d,
+            income: displayCurrency === "KHR" ? Math.round(d.income * exchangeRate) : d.income,
+            expenses: displayCurrency === "KHR" ? Math.round(d.expenses * exchangeRate) : d.expenses,
+            profit: displayCurrency === "KHR" ? Math.round(d.profit * exchangeRate) : d.profit,
+          }))}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
             <XAxis dataKey="month" stroke="#6b7280" />
-            <YAxis stroke="#6b7280" />
+            <YAxis stroke="#6b7280" tickFormatter={(val) => displayCurrency === "KHR" ? `៛${val.toLocaleString()}` : `$${val.toLocaleString()}`} />
             <Tooltip contentStyle={{ backgroundColor: '#ffffff', border: '1px solid #e5e7eb', borderRadius: '8px', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
             <Bar dataKey="income" fill="#10b981" radius={[8, 8, 0, 0]} />
             <Bar dataKey="expenses" fill="#ef4444" radius={[8, 8, 0, 0]} />
@@ -159,7 +173,16 @@ export function Expenses() {
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-muted-foreground">{(expense.date || "").substring(0, 10)}</td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-foreground capitalize">{expense.category}</td>
                   <td className="px-6 py-4 text-sm text-muted-foreground">{expense.description}</td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-red-600">${expense.amount}</td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-red-600">
+                    <div>{format(parseFloat(expense.amount || 0))}</div>
+                    {enableMultiCurrency && (
+                      <div className="text-[10px] text-red-500/70 mt-0.5">
+                        {displayCurrency === "USD" 
+                          ? `៛${Math.round(parseFloat(expense.amount) * exchangeRate).toLocaleString()}`
+                          : `$${parseFloat(expense.amount).toFixed(2)}`}
+                      </div>
+                    )}
+                  </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm">
                     {expense.maintenanceRequestId ? (
                       <span className="inline-flex items-center gap-1 px-2 py-1 bg-primary/10 text-foreground rounded-full text-xs font-medium">
